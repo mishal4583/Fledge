@@ -44,7 +44,7 @@ Phaser 3 · ES6 modules · Canvas · 720×1280 FIT-scaled · all textures genera
 - **Pause:** `onPause` → `game.loop.sleep()` + audio suspend (all execution frozen); `onResume` → wake. Window blur also auto-pauses gameplay.
 - **Saves:** best score → `saveData({best})` (a few bytes, limit is 3 MB) + localStorage fallback; `loadData()` seeds it at boot. `sendScore` fires on every game over.
 - **Size:** code + font ≈ 0.5 MB; Phaser ≈ 1.2 MB → initial bundle < 2 MB (limit 30 MB). All art/audio is procedural. Interactive well under 5 s.
-- **Closed ecosystem:** no analytics, no external links, no purchases. Baloo 2 font is vendored (`vendor/Baloo2.ttf`). ⚠ For submission, also vendor `phaser.min.js` locally and swap the CDN `<script>` — the only remaining external fetch.
+- **Closed ecosystem:** no analytics, no external links, no purchases. Baloo 2 font (`vendor/Baloo2.ttf`) and Phaser (`vendor/phaser.min.js`) are both vendored locally. The only remaining external fetch is the required `https://www.youtube.com/game_api/v1` SDK script.
 - **UI:** 9:16 canvas FIT-scaled (letterboxes cleanly on 16:9/1:1), no scrollbars, pause target 100px (≥48dp at half scale), HUD contrast > 4.5:1, keyboard: SPACE = throw, ←/→ = pick nest, ESC = pause/close modal, ENTER = restart.
 
 ```
