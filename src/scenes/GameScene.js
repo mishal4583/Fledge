@@ -23,7 +23,9 @@ export default class GameScene extends Phaser.Scene {
     this.audio = this.registry.get('audio');
     this.diff = new DifficultyManager();
     this.score = 0; this.streak = 0; this.wind = 0; this.nextGolden = false;
-    this.best = Math.max(Number(storageGet(STORAGE_KEY) || 0), Number(this.registry.get('cloudBest') || 0));
+    // Playables MUST NOT use any save mechanism other than the SDK; localStorage is a
+    // local-dev-only fallback for when the game is previewed outside youtube.com.
+    this.best = YT.inEnv ? Number(this.registry.get('cloudBest') || 0) : Number(storageGet(STORAGE_KEY) || 0);
     this.registry.set('score', 0);
     this.registry.set('best', this.best);
     this.registry.set('combo', 1);
@@ -288,8 +290,8 @@ export default class GameScene extends Phaser.Scene {
     if (this.score > this.best) {
       this.best = this.score;
       this.registry.set('best', this.best);
-      storageSet(STORAGE_KEY, String(this.best));
-      YT.saveData({ best: this.best }); // cloud save (well under 3 MB)
+      if (YT.inEnv) YT.saveData({ best: this.best }); // cloud save (well under 3 MB)
+      else storageSet(STORAGE_KEY, String(this.best));
     }
 
     const fx = n.landFx();
@@ -380,7 +382,7 @@ export default class GameScene extends Phaser.Scene {
     }
     this.state = 'over';
     this.registry.set('state', 'over');
-    YT.sendScore(this.score);
+    YT.sendScore(this.best); // must match the best score in the game save, not the run score
     this.audio.fail();
     this.cameras.main.shake(200, 0.006);
   }

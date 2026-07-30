@@ -113,12 +113,14 @@ export default class UIScene extends Phaser.Scene {
     if (this.registry.get('state') !== 'playing') return;
     this.registry.set('state', 'paused');
     this.scene.pause('Game');
+    this.registry.get('audio')?.pauseAudio();
     this.pausedC.setVisible(true);
   }
 
   resumeGame() {
     this.registry.set('state', 'playing');
     this.scene.resume('Game');
+    this.registry.get('audio')?.resumeAudio();
     this.pausedC.setVisible(false);
   }
 

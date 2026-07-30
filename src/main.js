@@ -15,6 +15,7 @@ const game = new Phaser.Game({
   fps: { target: 60, smoothStep: true },
   render: { powerPreference: 'high-performance', antialias: true },
   disableContextMenu: true,
+  disableVisibilityChange: true, // pause/resume must come from ytgame.system only, not the browser Page Visibility API
   scene: [BootScene, MenuScene, GameScene, UIScene],
 });
 
