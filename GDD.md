@@ -19,7 +19,7 @@ Start → hold to charge power (auto-aimed at next nest) → release → land? �
 - Mercy rule: falling back into the nest you threw from doesn't end the run (combo resets).
 
 ## Procedural difficulty (always fair)
-Scales smoothly with score, seeded per throw:
+Easy plateau through score 80 (fixed gap, full-size nests, no wind/movement) so beginners have room to learn the timing before the ramp starts. Past 80, scales smoothly with score exactly as below, seeded per throw:
 - Nest gap: 240–340px → up to 380–560px
 - Nest size: 100% → 65% (from score 10)
 - Moving nests: from score 5, chance and amplitude grow; amplitude clamped to screen; aim solver predicts the nest's future position so a perfect throw always exists
@@ -42,9 +42,9 @@ Phaser 3 · ES6 modules · Canvas · 720×1280 FIT-scaled · all textures genera
 - **SDK lifecycle:** `https://www.youtube.com/game_api/v1` loads first in `index.html`; `firstFrameReady()` fires at boot, `gameReady()` when the menu is interactive (`src/utils/YTSdk.js` wraps `ytgame`, no-ops outside YouTube).
 - **Audio:** `isAudioEnabled()` checked at boot; `onAudioEnabledChange` hard-silences the WebAudio master gain + suspends the context instantly. No in-game mute button (per requirements).
 - **Pause:** `onPause` → `game.loop.sleep()` + audio suspend (all execution frozen); `onResume` → wake. Window blur also auto-pauses gameplay.
-- **Saves:** best score → `saveData({best})` (a few bytes, limit is 3 MB) + localStorage fallback; `loadData()` seeds it at boot. `sendScore` fires on every game over.
+- **Saves:** best score → `saveData({best})` (a few bytes, limit is 3 MB) is the sole save mechanism inside the Playables environment; `loadData()` seeds it at boot. `localStorage` is used only as a fallback when previewed outside YouTube. `sendScore` reports the persisted best on every game over.
 - **Size:** code + font ≈ 0.5 MB; Phaser ≈ 1.2 MB → initial bundle < 2 MB (limit 30 MB). All art/audio is procedural. Interactive well under 5 s.
-- **Closed ecosystem:** no analytics, no external links, no purchases. Baloo 2 font and Phaser (`vendor/phaser.min.js`) are both vendored locally; the only external fetch is `https://www.youtube.com/game_api/v1`.
+- **Closed ecosystem:** no analytics, no external links, no purchases. Baloo 2 font (`vendor/Baloo2.ttf`) and Phaser (`vendor/phaser.min.js`) are both vendored locally. The only external fetch is the required `https://www.youtube.com/game_api/v1` SDK script.
 - **UI:** 9:16 canvas FIT-scaled (letterboxes cleanly on 16:9/1:1), no scrollbars, pause target 100px (≥48dp at half scale), HUD contrast > 4.5:1, keyboard: SPACE = throw, ←/→ = pick nest, ESC = pause/close modal, ENTER = restart.
 
 ```
