@@ -129,6 +129,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   pickChoice(dir) {
+    if (this.registry.get('state') !== 'playing') return;
     if (!this.choiceNests || (this.state !== 'idle' && this.state !== 'charging')) return;
     const [a, b] = this.choiceNests;
     this.targetNest = dir < 0 ? (a.x < b.x ? a : b) : (a.x > b.x ? a : b);
@@ -144,6 +145,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onUp() {
+    // Guards independently of update() stopping: a queued pointerup/keyup must not
+    // be able to launch() if it's delivered while paused or right as resume catches up.
+    if (this.registry.get('state') !== 'playing') return;
     if (this.state !== 'charging') return;
     this.launch();
   }
