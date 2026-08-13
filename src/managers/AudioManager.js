@@ -8,8 +8,17 @@ export default class AudioManager {
     if (on) { this.master.gain.value = 0.55; this.ctx.resume(); }
     else { this.master.gain.value = 0; this.ctx.suspend(); }
   }
-  pauseAudio() { if (this.ctx) this.ctx.suspend(); }
-  resumeAudio() { if (this.ctx && this.enabled) this.ctx.resume(); }
+  pauseAudio() {
+    // The chirp loop runs on setTimeout, independent of AudioContext state — suspending
+    // the context alone silences it but doesn't stop it from still executing/scheduling
+    // in the background. Pause must stop that too.
+    if (this._chirpTimer) { clearTimeout(this._chirpTimer); this._chirpTimer = null; }
+    if (this.ctx) this.ctx.suspend();
+  }
+  resumeAudio() {
+    if (this.ctx && this.enabled) this.ctx.resume();
+    if (this.ctx && this.enabled && !this._chirpTimer) this.scheduleChirp();
+  }
   init() {
     if (!this.enabled) return;
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -103,7 +112,9 @@ export default class AudioManager {
     f.type = 'lowpass'; f.frequency.value = 420;
     const g = this.ctx.createGain(); g.gain.value = 0.018;
     src.connect(f).connect(g).connect(this.master); src.start();
-    const loop = () => { this.chirp(); this._chirpTimer = setTimeout(loop, 2500 + Math.random() * 5000); };
-    loop();
+    this.scheduleChirp();
+  }
+  scheduleChirp() {
+    this._chirpTimer = setTimeout(() => { this.chirp(); this.scheduleChirp(); }, 2500 + Math.random() * 5000);
   }
 }

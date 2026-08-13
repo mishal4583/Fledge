@@ -1,4 +1,4 @@
-import { GAME_W, GAME_H } from '../utils/Constants.js';
+import { GAME_W, GAME_H, FONT } from '../utils/Constants.js';
 import { YT } from '../utils/YTSdk.js';
 import AudioManager from '../managers/AudioManager.js';
 
@@ -12,6 +12,13 @@ export default class BootScene extends Phaser.Scene {
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces();
+    // Loading feedback for the gap before Menu starts (can be a real wait on the
+    // actual loadData() round-trip) — Boot's whole display list is torn down
+    // automatically when Menu starts, so this needs no manual cleanup.
+    this.add.image(GAME_W / 2, GAME_H / 2, 'sky');
+    this.add.text(GAME_W / 2, GAME_H / 2, 'Loading…', {
+      fontFamily: FONT, fontSize: '36px', fontStyle: '700', color: '#5d7a43',
+    }).setOrigin(0.5);
     const f = (document.fonts && document.fonts.load) ? document.fonts.load('800 48px "Baloo 2"').catch(() => {}) : Promise.resolve();
     Promise.all([f, YT.loadData()]).then(([, data]) => {
       if (data && data.best) this.registry.set('cloudBest', Number(data.best) || 0);

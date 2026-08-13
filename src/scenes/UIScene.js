@@ -52,10 +52,9 @@ export default class UIScene extends Phaser.Scene {
     this.buildPause();
     this.buildOver();
     this._s = -1; this._b = -1; this._c = -1; this._w = 0;
-    // Auto-pause when the tab/window loses focus (Playables requirement).
-    this._onBlur = () => this.pauseGame();
-    window.addEventListener('blur', this._onBlur);
-    this.events.once('shutdown', () => window.removeEventListener('blur', this._onBlur));
+    // Pause/resume execution is only ever driven by ytgame.system.onPause/onResume
+    // (wired in main.js) — no separate window-focus/visibility signal of our own,
+    // per the Playables spec's "SDK is the only sanctioned pause signal" rule.
     // Keyboard: ESC closes modals (resume / restart), ENTER restarts after game over.
     this.input.keyboard.on('keydown-ESC', () => {
       const st = this.registry.get('state');
