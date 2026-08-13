@@ -33,7 +33,11 @@ export default class UIScene extends Phaser.Scene {
     pg.fillStyle(0xffffff, 0.9);
     pg.fillRoundedRect(px - 12, py - 14, 9, 28, 4);
     pg.fillRoundedRect(px + 3, py - 14, 9, 28, 4);
-    this.add.zone(px, py, 100, 100).setInteractive().on('pointerdown', () => this.pauseGame());
+    // pointerup (not pointerdown): the resume overlay this reveals is itself
+    // interactive on pointerup, so triggering on down lets the same press-release
+    // gesture that opens it also close it — the game would only "stay" paused
+    // while the button was held.
+    this.add.zone(px, py, 100, 100).setInteractive().on('pointerup', () => this.pauseGame());
 
     // combo pill
     this.comboG = this.glass(GAME_W / 2 - 120, 128, 240, 52, 26, 0x5a4a20, 0.6).setVisible(false);

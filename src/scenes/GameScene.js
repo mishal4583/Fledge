@@ -294,8 +294,12 @@ export default class GameScene extends Phaser.Scene {
     if (this.score > this.best) {
       this.best = this.score;
       this.registry.set('best', this.best);
-      if (YT.inEnv) YT.saveData({ best: this.best }); // cloud save (well under 3 MB)
-      else storageSet(STORAGE_KEY, String(this.best));
+      if (YT.inEnv) {
+        YT.saveData({ best: this.best }); // cloud save (well under 3 MB)
+        // Keep the boot-time cache in sync too, or the next round's create() would
+        // reset `best` back down to the stale value read at launch.
+        this.registry.set('cloudBest', this.best);
+      } else storageSet(STORAGE_KEY, String(this.best));
     }
 
     const fx = n.landFx();
