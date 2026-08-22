@@ -105,7 +105,17 @@ export default class UIScene extends Phaser.Scene {
     this._adBusy = true;
     let earned = false;
     try { earned = await YT.rewarded('fledge-second-chance-v1'); }
-    finally { this._adBusy = false; }
+    catch (err) { console.warn('Rewarded ad failed or was aborted:', err); }
+    finally {
+      this._adBusy = false;
+      // DEFENSIVE FAILSAFE: the ad overlay's onPause reliably fires, but the SDK
+      // does not reliably fire onResume back when the ad dismisses — leaving
+      // game.loop asleep and audio suspended forever regardless of whether the
+      // reward was earned, skipped, or the ad failed outright. Force both awake
+      // unconditionally so the game never gets stuck frozen on the Game Over panel.
+      this.game.loop.wake();
+      this.registry.get('audio')?.resumeAudio();
+    }
     if (!earned) return;
     this.registry.set('reviveUsed', true);
     this.overC.setVisible(false);
@@ -134,7 +144,15 @@ export default class UIScene extends Phaser.Scene {
     if (YT.adsAvailable && this._deaths % 3 === 0 && Date.now() - (this._lastAd || 0) > 60000) {
       this._adBusy = true;
       try { await YT.interstitial(); }
-      finally { this._lastAd = Date.now(); this._adBusy = false; }
+      catch (err) { console.warn('Interstitial ad failed or was aborted:', err); }
+      finally {
+        this._lastAd = Date.now();
+        this._adBusy = false;
+        // Same failsafe as secondChance(): guarantee the loop/audio wake even if
+        // the SDK never dispatches onResume after this ad dismisses.
+        this.game.loop.wake();
+        this.registry.get('audio')?.resumeAudio();
+      }
     }
     this.registry.set('state', 'playing');
     this.overC.setVisible(false);
