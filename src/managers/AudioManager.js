@@ -1,26 +1,32 @@
 // All audio is synthesized with WebAudio — zero asset bytes, gentle forest mood.
 export default class AudioManager {
-  constructor() { this.ctx = null; this.enabled = true; }
+  constructor() { this.ctx = null; this.enabled = true; this.paused = false; this._chirpTimer = null; }
+  // Sound may only be produced while the context exists, YouTube audio is on, and the game is not paused.
+  get live() { return !!this.ctx && this.enabled && !this.paused; }
   // YouTube mute / device audio setting: when disabled, output is hard-silenced.
   setEnabled(on) {
     this.enabled = on;
+    if (!on) this.stopChirps();
     if (!this.ctx) return;
-    if (on) { this.master.gain.value = 0.55; this.ctx.resume(); }
-    else { this.master.gain.value = 0; this.ctx.suspend(); }
+    if (on) {
+      this.master.gain.value = 0.55;
+      if (!this.paused) { this.ctx.resume(); this.scheduleChirp(); }
+    } else { this.master.gain.value = 0; this.ctx.suspend(); }
   }
   pauseAudio() {
     // The chirp loop runs on setTimeout, independent of AudioContext state — suspending
     // the context alone silences it but doesn't stop it from still executing/scheduling
     // in the background. Pause must stop that too.
-    if (this._chirpTimer) { clearTimeout(this._chirpTimer); this._chirpTimer = null; }
+    this.paused = true;
+    this.stopChirps();
     if (this.ctx) this.ctx.suspend();
   }
   resumeAudio() {
-    if (this.ctx && this.enabled) this.ctx.resume();
-    if (this.ctx && this.enabled && !this._chirpTimer) this.scheduleChirp();
+    this.paused = false;
+    if (this.ctx && this.enabled) { this.ctx.resume(); this.scheduleChirp(); }
   }
   init() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.paused) return;
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -37,7 +43,7 @@ export default class AudioManager {
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + d);
   }
   tone({ freq = 440, end = null, dur = 0.15, type = 'sine', vol = 0.12, delay = 0 }) {
-    if (!this.ctx) return;
+    if (!this.live) return;
     const t0 = this.t + delay;
     const o = this.ctx.createOscillator();
     o.type = type;
@@ -49,7 +55,7 @@ export default class AudioManager {
     o.start(t0); o.stop(t0 + dur + 0.1);
   }
   noise({ dur = 0.2, vol = 0.1, from = 800, to = 2400, delay = 0 }) {
-    if (!this.ctx) return;
+    if (!this.live) return;
     const t0 = this.t + delay;
     const len = Math.floor(this.ctx.sampleRate * dur);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -115,6 +121,10 @@ export default class AudioManager {
     this.scheduleChirp();
   }
   scheduleChirp() {
-    this._chirpTimer = setTimeout(() => { this.chirp(); this.scheduleChirp(); }, 2500 + Math.random() * 5000);
+    if (this._chirpTimer || !this.live) return;
+    this._chirpTimer = setTimeout(() => { this._chirpTimer = null; this.chirp(); this.scheduleChirp(); }, 2500 + Math.random() * 5000);
+  }
+  stopChirps() {
+    if (this._chirpTimer) { clearTimeout(this._chirpTimer); this._chirpTimer = null; }
   }
 }

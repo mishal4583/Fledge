@@ -58,11 +58,17 @@ export default class Nest {
     if (this.type === 'frozen') return { tint: 0xcfe8ff, slippery: true };
     return { tint: 0xffffff, slippery: false };
   }
+  // Re-triggerable: a second call mid-tween restarts from the true rest pose instead of
+  // yoyo-ing back to a half-squashed scale/offset.
   bounce() {
-    this.scene.tweens.add({ targets: [this.back, this.front], scaleY: this.scaleVal * 0.8, duration: 90, yoyo: true, ease: 'Sine.easeOut' });
+    if (this._bounceTween) this._bounceTween.stop();
+    this.back.scaleY = this.scaleVal; this.front.scaleY = this.scaleVal;
+    this._bounceTween = this.scene.tweens.add({ targets: [this.back, this.front], scaleY: this.scaleVal * 0.8, duration: 90, yoyo: true, ease: 'Sine.easeOut' });
   }
   recoil() {
-    this.scene.tweens.add({ targets: [this.back, this.front], y: '+=10', duration: 80, yoyo: true, ease: 'Sine.easeOut' });
+    if (this._recoilTween) this._recoilTween.stop();
+    this.back.y = this.baseY + 20; this.front.y = this.baseY + 20;
+    this._recoilTween = this.scene.tweens.add({ targets: [this.back, this.front], y: this.baseY + 30, duration: 80, yoyo: true, ease: 'Sine.easeOut' });
   }
   fadeOut() {
     const all = [this.back, this.front, ...this.extras, this.tag].filter(Boolean);

@@ -1,5 +1,5 @@
-import { GAME_W, GAME_H, GRAVITY, FONT, STORAGE_KEY, storageGet, storageSet } from '../utils/Constants.js';
-import { YT } from '../utils/YTSdk.js';
+import { GAME_W, GAME_H, GRAVITY, FONT, PAUSE_BTN } from '../utils/Constants.js';
+import { Save } from '../utils/SaveStore.js';
 import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
@@ -11,6 +11,15 @@ const BIOMES = [
   { key: 'rain', overlay: 0x6a8698, oa: 0.18, f1: 0x9cb4a4, f2: 0xaec4b4, leaf: 0xa8c090, sunA: 0.25, rain: true, fireflies: false, windy: 0.18 },
   { key: 'night', overlay: 0x2c3c60, oa: 0.3, f1: 0x7890b8, f2: 0x8aa0c4, leaf: 0x88a0b8, sunA: 0.35, rain: false, fireflies: true, windy: 0 },
 ];
+// Throw model. The aim solver puts the egg in the nest centre at power POWER_CENTER; power then scales
+// launch speed by kOf(p). These numbers were tuned with a physics sim of the throw (see GDD): the
+// perfect-landing window is centred on POWER_CENTER and ~40–100 ms wide, the whole-landing window
+// 130–470 ms. SWEET_HALF is the half-width of the gold zone on the ring, so the ring tells the truth.
+const POWER_CENTER = 0.51;
+const SWEET_HALF = 0.035;
+const SWEEP_SEC = 0.65; // seconds for the ring to sweep 0 → 1
+const kOf = (p) => 0.78 + 0.44 * p;
+const AIM_DROP = 24; // aim this far above the nest's base line: where the landing test actually fires
 const COMBO_WORDS = [
   ['NICE!', '#ffffff'], ['GREAT!', '#ffefc0'], ['AMAZING!', '#ffe08a'],
   ['PERFECT!', '#ffd76a'], ['LEGENDARY!', '#ffb95e'],
@@ -23,11 +32,12 @@ export default class GameScene extends Phaser.Scene {
     this.audio = this.registry.get('audio');
     this.diff = new DifficultyManager();
     this.score = 0; this.streak = 0; this.wind = 0; this.nextGolden = false;
-    // Playables MUST NOT use any save mechanism other than the SDK; localStorage is a
-    // local-dev-only fallback for when the game is previewed outside youtube.com.
-    this.best = YT.inEnv ? Number(this.registry.get('cloudBest') || 0) : Number(storageGet(STORAGE_KEY) || 0);
+    // Nest motion and the aim prediction share one game clock that only advances while the game runs,
+    // so a pause/resume can't teleport moving nests (absolute wall time would).
+    this.clock = 0;
     this.registry.set('score', 0);
-    this.registry.set('best', this.best);
+    this.registry.set('best', Save.best); // persistence is owned by SaveStore (cloud save in Playables)
+    this.registry.set('newBest', false);
     this.registry.set('combo', 1);
     this.registry.set('wind', 0);
     this.registry.set('state', 'playing');
@@ -56,6 +66,7 @@ export default class GameScene extends Phaser.Scene {
     this.makeWeather();
     this.biomeIndex = 0;
     this.biomeCur = { ...BIOMES[0] };
+    this.biomeTween = null;
 
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointerup', this.onUp, this);
@@ -105,7 +116,8 @@ export default class GameScene extends Phaser.Scene {
       this.choiceNests = [main, hard];
     }
 
-    const windy = p.windChance + (this.biomeCur ? BIOMES[this.biomeIndex || 0].windy : 0);
+    // Biome gusts only join in once the easy plateau is over (the GDD promises no wind before then).
+    const windy = p.windChance + (this.diff.ramping ? BIOMES[this.biomeIndex || 0].windy : 0);
     this.wind = Math.random() < windy ? Phaser.Math.Between(60, p.windMax) * (Math.random() < 0.5 ? -1 : 1) : 0;
     this.registry.set('wind', this.wind);
     this.nextGolden = Math.random() < p.goldenChance;
@@ -114,7 +126,8 @@ export default class GameScene extends Phaser.Scene {
 
   onDown(pointer) {
     this.audio.init();
-    if (pointer.x > GAME_W - 130 && pointer.y < 230) return; // pause button area
+    // The pause button owns exactly its own rectangle; every other press charges.
+    if (Math.abs(pointer.x - PAUSE_BTN.x) <= PAUSE_BTN.size / 2 && Math.abs(pointer.y - PAUSE_BTN.y) <= PAUSE_BTN.size / 2) return;
     if (this.choiceNests && this.state === 'idle') {
       const [a, b] = this.choiceNests;
       this.targetNest = Math.abs(pointer.x - a.x) < Math.abs(pointer.x - b.x) ? a : b;
@@ -133,6 +146,14 @@ export default class GameScene extends Phaser.Scene {
     if (!this.choiceNests || (this.state !== 'idle' && this.state !== 'charging')) return;
     const [a, b] = this.choiceNests;
     this.targetNest = dir < 0 ? (a.x < b.x ? a : b) : (a.x > b.x ? a : b);
+  }
+
+  // Called when the game pauses: a charge needs a finger/key held down, and that hold does not
+  // survive a pause — so drop it rather than resume into a ring that sweeps by itself.
+  cancelCharge() {
+    if (this.state !== 'charging') return;
+    this.state = 'idle';
+    this.meter.clear();
   }
 
   beginCharge() {
@@ -158,16 +179,16 @@ export default class GameScene extends Phaser.Scene {
   }
 
   aimVelocity(T) {
-    const tx = this.targetNest.xAt(this.time.now / 1000 + T);
+    const tx = this.targetNest.xAt(this.clock + T);
     const dx = tx - this.egg.x;
-    const dy = (this.targetNest.baseY - 18) - this.egg.y;
+    const dy = (this.targetNest.baseY - AIM_DROP) - this.egg.y;
     return { x: (dx - 0.5 * this.wind * T * T) / T, y: (dy - 0.5 * GRAVITY * T * T) / T };
   }
 
   launch() {
     const T = this.computeT();
     const v = this.aimVelocity(T);
-    const k = 0.62 + 0.76 * this.power;
+    const k = kOf(this.power);
     this.egg.launch(v.x * k, v.y * k);
     this.state = 'flying';
     this.meter.clear();
@@ -177,7 +198,8 @@ export default class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = Math.min(delta / 1000, 0.033);
-    const t = time / 1000;
+    this.clock += dt;
+    const t = this.clock;
     this.nests.forEach((n) => n.update(t));
 
     if (this.state === 'idle' || this.state === 'charging') {
@@ -187,7 +209,7 @@ export default class GameScene extends Phaser.Scene {
       this.egg.x = this.current.x; // keep riding a moving nest while settle tweens play
     }
     if (this.state === 'charging') {
-      this.power += this.powerDir * dt / 0.55;
+      this.power += this.powerDir * dt / SWEEP_SEC;
       if (this.power >= 1) { this.power = 1; this.powerDir = -1; }
       if (this.power <= 0.05) { this.power = 0.05; this.powerDir = 1; }
       this.drawMeter();
@@ -233,11 +255,11 @@ export default class GameScene extends Phaser.Scene {
     }
     g.lineStyle(10, 0xffffff, 0.22);
     g.beginPath(); g.arc(x, y, 52, -Math.PI / 2, Math.PI * 1.5); g.strokePath();
-    const sweet = Math.abs(p - 0.5) < 0.12;
+    const sweet = Math.abs(p - POWER_CENTER) < SWEET_HALF;
     g.lineStyle(10, sweet ? 0xffdf8a : 0xffffff, 0.9);
     g.beginPath(); g.arc(x, y, 52, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokePath();
     // Short preview: only the launch direction, the rest stays uncertain.
-    const T = this.computeT(), v = this.aimVelocity(T), k = 0.62 + 0.76 * p;
+    const T = this.computeT(), v = this.aimVelocity(T), k = kOf(p);
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
     const st = 0.055;
     for (let i = 0; i < 6; i++) {
@@ -291,15 +313,10 @@ export default class GameScene extends Phaser.Scene {
     this.score += pts;
     this.registry.set('score', this.score);
     this.registry.set('combo', perfect ? comboMult : 1);
-    if (this.score > this.best) {
-      this.best = this.score;
-      this.registry.set('best', this.best);
-      if (YT.inEnv) {
-        YT.saveData({ best: this.best }); // cloud save (well under 3 MB)
-        // Keep the boot-time cache in sync too, or the next round's create() would
-        // reset `best` back down to the stale value read at launch.
-        this.registry.set('cloudBest', this.best);
-      } else storageSet(STORAGE_KEY, String(this.best));
+    if (Save.submit(this.score)) {
+      this.registry.set('best', Save.best);
+      // Don't announce a "new best" against a record that hasn't loaded yet (slow cloud load).
+      if (Save.loaded) this.registry.set('newBest', true);
     }
 
     const fx = n.landFx();
@@ -390,7 +407,7 @@ export default class GameScene extends Phaser.Scene {
     }
     this.state = 'over';
     this.registry.set('state', 'over');
-    YT.sendScore(this.best); // must match the best score in the game save, not the run score
+    Save.flush(true); // save, then report that same saved best (sendScore must equal the saved best)
     this.audio.fail();
     this.cameras.main.shake(200, 0.006);
   }
@@ -415,29 +432,38 @@ export default class GameScene extends Phaser.Scene {
     const i = Math.floor(this.score / 20) % BIOMES.length;
     if (i === this.biomeIndex) return;
     this.biomeIndex = i;
-    const from = { ...this.biomeCur }, to = BIOMES[i];
+    const to = BIOMES[i];
+    // Blend from wherever the previous blend currently is (biomeCur is updated live), so two biome
+    // changes in quick succession (big combo jumps) never snap back to a stale colour.
+    if (this.biomeTween) this.biomeTween.stop();
+    const from = { ...this.biomeCur };
     const lerpC = (a, b, t) => {
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(
         Phaser.Display.Color.IntegerToColor(a), Phaser.Display.Color.IntegerToColor(b), 100, t * 100);
       return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
     };
+    const apply = (cur) => {
+      this.overlay.setFillStyle(cur.overlay, cur.oa);
+      this.fol1.setTint(cur.f1);
+      this.fol2.setTint(cur.f2);
+      this.sun.setAlpha(cur.sunA);
+      this.leaves.forEach((l) => l.setTint(cur.leaf));
+    };
+    if (to.rain) this.rain.start(); else this.rain.stop();
+    this.fireflies.forEach((f) => f.setVisible(to.fireflies));
     const o = { t: 0 };
-    this.tweens.add({
+    this.biomeTween = this.tweens.add({
       targets: o, t: 1, duration: 1400, ease: 'Sine.easeInOut',
       onUpdate: () => {
         const t = o.t;
-        this.overlay.setFillStyle(lerpC(from.overlay, to.overlay, t), from.oa + (to.oa - from.oa) * t);
-        this.fol1.setTint(lerpC(from.f1, to.f1, t));
-        this.fol2.setTint(lerpC(from.f2, to.f2, t));
-        this.sun.setAlpha(from.sunA + (to.sunA - from.sunA) * t);
-        const lt = lerpC(from.leaf, to.leaf, t);
-        this.leaves.forEach((l) => l.setTint(lt));
+        Object.assign(this.biomeCur, {
+          overlay: lerpC(from.overlay, to.overlay, t), oa: from.oa + (to.oa - from.oa) * t,
+          f1: lerpC(from.f1, to.f1, t), f2: lerpC(from.f2, to.f2, t),
+          leaf: lerpC(from.leaf, to.leaf, t), sunA: from.sunA + (to.sunA - from.sunA) * t,
+        });
+        apply(this.biomeCur);
       },
-      onComplete: () => {
-        this.biomeCur = { ...to };
-        if (to.rain) this.rain.start(); else this.rain.stop();
-        this.fireflies.forEach((f) => f.setVisible(to.fireflies));
-      },
+      onComplete: () => { this.biomeCur = { ...to }; apply(this.biomeCur); this.biomeTween = null; },
     });
   }
 

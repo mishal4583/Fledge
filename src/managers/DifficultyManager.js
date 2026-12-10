@@ -1,8 +1,9 @@
 // Smooth, always-fair procedural difficulty derived from current score.
-const EASY_UNTIL = 80; // beginner-friendly plateau: ramp only begins past this score
+export const EASY_UNTIL = 80; // beginner-friendly plateau: ramp only begins past this score
 export default class DifficultyManager {
   constructor() { this.score = 0; }
   set(score) { this.score = score; }
+  get ramping() { return this.score >= EASY_UNTIL; }
   get params() {
     const s = Math.max(0, this.score - EASY_UNTIL);
     const t = Math.min(1, s / 40); // 0..1 ramp over 40 points past the easy plateau

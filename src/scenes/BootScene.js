@@ -1,29 +1,32 @@
 import { GAME_W, GAME_H, FONT } from '../utils/Constants.js';
 import { YT } from '../utils/YTSdk.js';
+import { Save } from '../utils/SaveStore.js';
 import AudioManager from '../managers/AudioManager.js';
 
 // Generates every texture procedurally — warm storybook palette, zero downloaded art.
 export default class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
   create() {
-    YT.firstFrameReady(); // signal: first frame is rendering
     const audio = new AudioManager();
     audio.setEnabled(YT.isAudioEnabled());
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces();
-    // Loading feedback for the gap before Menu starts (can be a real wait on the
-    // actual loadData() round-trip) — Boot's whole display list is torn down
-    // automatically when Menu starts, so this needs no manual cleanup.
+    // Loading screen: this is what firstFrameReady() has to announce, so it is drawn first and the
+    // SDK is only told once that frame has actually been rendered. Boot's whole display list is torn
+    // down automatically when Menu starts, so this needs no manual cleanup.
     this.add.image(GAME_W / 2, GAME_H / 2, 'sky');
     this.add.text(GAME_W / 2, GAME_H / 2, 'Loading…', {
       fontFamily: FONT, fontSize: '36px', fontStyle: '700', color: '#5d7a43',
     }).setOrigin(0.5);
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => YT.firstFrameReady());
+
+    // A late cloud load (slow SDK) must still reach the HUD.
+    Save.onChange((best) => this.registry.set('best', best));
     const f = (document.fonts && document.fonts.load) ? document.fonts.load('800 48px "Baloo 2"').catch(() => {}) : Promise.resolve();
-    Promise.all([f, YT.loadData()]).then(([, data]) => {
-      if (data && data.best) this.registry.set('cloudBest', Number(data.best) || 0);
-      this.scene.start('Menu');
-    });
+    // Save.init resolves when the save has loaded or after a short soft cap, so the menu is never held
+    // up; a load that lands later is merged into Save.best and nothing is written before it completes.
+    Promise.all([f, Save.init()]).then(() => this.scene.start('Menu'));
   }
   tex(key, w, h, draw) {
     const t = this.textures.createCanvas(key, w, h);
