@@ -1,8 +1,10 @@
-import { GAME_W, GAME_H, GRAVITY, FONT, PAUSE_BTN } from '../utils/Constants.js';
-import { Save } from '../utils/SaveStore.js';
+import { GAME_W, GAME_H, GRAVITY, FONT, PAUSE_BTN, SKINS, BIRDS, STAGE_NESTS, STAGE_BONUS, mulberry32 } from '../utils/Constants.js';
+import { Save, dayNumber } from '../utils/SaveStore.js';
+import { YT } from '../utils/YTSdk.js';
 import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
+import Owl from '../objects/Owl.js';
 
 // Evolving biomes: colors shift smoothly every 20 points.
 const BIOMES = [
@@ -20,6 +22,9 @@ const SWEET_HALF = 0.035;
 const SWEEP_SEC = 0.65; // seconds for the ring to sweep 0 → 1
 const kOf = (p) => 0.78 + 0.44 * p;
 const AIM_DROP = 24; // aim this far above the nest's base line: where the landing test actually fires
+const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed in it
+const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
+const STAGE_NEWS = [null, null, 'Some nests move now', 'Wait for the owl to pass!', 'The wind picks up', 'Cracked nests crumble. Be quick!'];
 const COMBO_WORDS = [
   ['NICE!', '#ffffff'], ['GREAT!', '#ffefc0'], ['AMAZING!', '#ffe08a'],
   ['PERFECT!', '#ffd76a'], ['LEGENDARY!', '#ffb95e'],
@@ -31,12 +36,25 @@ export default class GameScene extends Phaser.Scene {
   create() {
     this.audio = this.registry.get('audio');
     this.diff = new DifficultyManager();
+    YT.gameReady(); // the first throw is playable right now (idempotent: later runs don't re-send it)
+    this.daily = !!this.registry.get('daily');
+    // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
+    // so the course is the same for everyone that day no matter which choices a player made earlier.
+    this.seedBase = this.daily ? (dayNumber() * 7919 + 12345) | 0 : 0;
+    this.throwIdx = 0;
+    this.landed = 0; this.owl = null; this.crumbleT = null; this.noLand = null;
+    this.assist = !this.daily && Save.isNew;
+    this.registry.set('landed', 0);
+    this.throws = 0;
+    this.coach = !this.daily && Save.best < 15; // new players get the gold zone drawn on the ring
     this.score = 0; this.streak = 0; this.wind = 0; this.nextGolden = false;
     // Nest motion and the aim prediction share one game clock that only advances while the game runs,
     // so a pause/resume can't teleport moving nests (absolute wall time would).
     this.clock = 0;
     this.registry.set('score', 0);
-    this.registry.set('best', Save.best); // persistence is owned by SaveStore (cloud save in Playables)
+    this.registry.set('best', this.daily ? Save.dailyBest : Save.best); // persistence is owned by SaveStore
+    this.registry.set('bestLabel', this.daily ? 'TODAY' : 'BEST');
+    this.registry.set('near', false);
     this.registry.set('newBest', false);
     this.registry.set('combo', 1);
     this.registry.set('wind', 0);
@@ -45,23 +63,33 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('lives', 1); // one free extra life per run
     this.inputLockUntil = this.time.now + 350;
 
-    this.add.image(GAME_W / 2, GAME_H / 2, 'sky').setScrollFactor(0).setDepth(0);
+    // Painted backgrounds (one per biome) replace the drawn sky when they exist.
+    this.paintedBg = this.textures.exists('bg0');
+    this.bg = this.add.image(GAME_W / 2, GAME_H / 2, this.paintedBg ? 'bg0' : 'sky').setScrollFactor(0).setDepth(0);
+    this.bgNext = this.add.image(GAME_W / 2, GAME_H / 2, this.paintedBg ? 'bg0' : 'sky').setScrollFactor(0).setDepth(0.5).setAlpha(0);
     this.sun = this.add.image(150, 180, 'sun').setScrollFactor(0).setDepth(1).setScale(1.4);
     this.fol2 = this.add.tileSprite(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 'foliage2').setScrollFactor(0).setDepth(1);
     this.fol1 = this.add.tileSprite(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 'foliage1').setScrollFactor(0).setDepth(2);
     this.overlay = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0xffffff, 0).setScrollFactor(0).setDepth(16);
+    if (this.paintedBg) { this.sun.setVisible(false); this.fol2.setVisible(false); this.fol1.setVisible(false); } // the drawn foliage scratches over painted skies
 
     this.nests = [];
     this.choiceNests = null;
     this.current = this.spawnNest(GAME_W / 2, 600, { scale: 1, moving: null });
     this.targetNest = this.spawnNext();
     this.egg = new Egg(this, this.current.x, this.current.y - 16);
+    this.egg.applySkin(SKINS[Save.skin].tint);
     this.state = 'idle';
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
     this.camY = this.desiredScroll();
     this.cameras.main.scrollY = this.camY;
 
+    this.makeCoach();
+    // gold trail behind the egg while a perfect streak is running
+    this.trail = this.add.particles(0, 0, 'dot', {
+      follow: this.egg, lifespan: 320, frequency: 22, scale: { start: 1.1, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xffc45e, emitting: false,
+    }).setDepth(5.5);
     this.makeLeaves();
     this.makeWeather();
     this.biomeIndex = 0;
@@ -88,8 +116,8 @@ export default class GameScene extends Phaser.Scene {
     return n;
   }
 
-  pickType(p) {
-    const r = Math.random(), s = this.score;
+  pickType(rnd) {
+    const r = rnd(), s = this.score;
     if (s >= 4 && r < 0.15) return 'flower';
     if (s >= 4 && r < 0.27) return 'bee';
     if (s >= 12 && r < 0.37) return 'frozen';
@@ -98,29 +126,39 @@ export default class GameScene extends Phaser.Scene {
 
   spawnNext() {
     const p = this.diff.params;
-    const gap = Phaser.Math.Between(p.gapMin, p.gapMax);
+    const rnd = this.daily ? mulberry32((this.seedBase + ++this.throwIdx * 0x9e3779b1) | 0) : Math.random;
+    const n = this.landed; // the first throw of a new stage always shows that stage's new thing
+    const between = (a, b) => Math.floor(a + rnd() * (b - a + 1));
+    const gap = between(p.gapMin, p.gapMax);
     const y = this.current.baseY - gap;
     let x;
-    do { x = Phaser.Math.Between(110, GAME_W - 110); } while (Math.abs(x - this.current.baseX) < 140);
-    const moving = Math.random() < p.moveChance
-      ? { amp: Math.min(p.moveAmp, x - 80, GAME_W - 80 - x), speed: p.moveSpeed, phase: Math.random() * Math.PI * 2 }
+    do { x = between(110, GAME_W - 110); } while (Math.abs(x - this.current.baseX) < 140);
+    const moving = rnd() < p.moveChance || n === STAGE_NESTS
+      ? { amp: Math.min(p.moveAmp, x - 80, GAME_W - 80 - x), speed: p.moveSpeed, phase: rnd() * Math.PI * 2 }
       : null;
-    const main = this.spawnNest(x, y, { scale: p.nestScale, moving, type: this.pickType(p), bonus: 1 });
+    const main = this.spawnNest(x, y, { scale: p.nestScale, moving, type: this.pickType(rnd), bonus: 1 });
 
     // Risk vs reward: sometimes offer a second, harder, +3 nest.
     this.choiceNests = null;
-    if (Math.random() < p.choiceChance) {
+    if (rnd() < p.choiceChance && !(n > 0 && n % STAGE_NESTS === 0)) { // a stage opener shows its new thing alone
       let hx;
-      do { hx = Phaser.Math.Between(110, GAME_W - 110); } while (Math.abs(hx - x) < 220);
+      do { hx = between(110, GAME_W - 110); } while (Math.abs(hx - x) < 220);
       const hard = this.spawnNest(hx, y - 130, { scale: p.nestScale * 0.72, moving: null, type: 'normal', bonus: 3 });
       this.choiceNests = [main, hard];
     }
 
     // Biome gusts only join in once the easy plateau is over (the GDD promises no wind before then).
-    const windy = p.windChance + (this.diff.ramping ? BIOMES[this.biomeIndex || 0].windy : 0);
-    this.wind = Math.random() < windy ? Phaser.Math.Between(60, p.windMax) * (Math.random() < 0.5 ? -1 : 1) : 0;
+    const windy = n === STAGE_NESTS * 3 ? 1 : p.windChance + (this.diff.ramping ? BIOMES[this.biomeIndex || 0].windy : 0);
+    this.wind = rnd() < windy ? between(60, p.windMax) * (rnd() < 0.5 ? -1 : 1) : 0;
     this.registry.set('wind', this.wind);
-    this.nextGolden = Math.random() < p.goldenChance;
+    this.nextGolden = rnd() < p.goldenChance;
+
+    // Hazards. Never an owl while the nest you are sitting in is crumbling: that would not be fair.
+    const crumbleRoll = rnd(), owlRoll = rnd(), owlPhase = rnd() * Math.PI * 2;
+    if (!this.choiceNests && (crumbleRoll < p.crumbleChance || n === STAGE_NESTS * 4)) main.setCrumbly();
+    if (!this.choiceNests && !this.current.crumbly && (owlRoll < p.owlChance || n === STAGE_NESTS * 2)) {
+      this.owl = new Owl(this, (this.current.baseY + y) / 2 - 10, 1.5 + Math.min(0.8, n * 0.012), owlPhase);
+    }
     return main;
   }
 
@@ -188,8 +226,15 @@ export default class GameScene extends Phaser.Scene {
   launch() {
     const T = this.computeT();
     const v = this.aimVelocity(T);
-    const k = kOf(this.power);
+    let power = this.power;
+    if (this.assist && this.throws < ASSIST_THROWS) power = POWER_CENTER + (power - POWER_CENTER) * 0.2;
+    const k = kOf(power);
+    this.crumbleT = null; this.noLand = null;
+    this.current.back.rotation = 0; this.current.front.rotation = 0;
+    if (this.streak >= 3) this.trail.start();
     this.egg.launch(v.x * k, v.y * k);
+    this.throws++;
+    this.crossed = false; this.missRatio = null;
     this.state = 'flying';
     this.meter.clear();
     this.audio.whoosh();
@@ -201,6 +246,8 @@ export default class GameScene extends Phaser.Scene {
     this.clock += dt;
     const t = this.clock;
     this.nests.forEach((n) => n.update(t));
+    if (this.owl) this.owl.update(t);
+    this.updateCrumble(dt, t);
 
     if (this.state === 'idle' || this.state === 'charging') {
       this.egg.x = this.current.x;
@@ -221,7 +268,12 @@ export default class GameScene extends Phaser.Scene {
         const h = Math.min(0.008, rem);
         rem -= h;
         this.egg.step(h, this.wind, GRAVITY);
+        if (this.owl && !this.noLand && this.owl.hits(this.egg.x, this.egg.y)) this.bonk();
         this.checkLanding();
+        if (this.state === 'flying' && !this.crossed && this.egg.vy > 0 && this.egg.y > this.targetNest.baseY) {
+          this.crossed = true; // first time on the way down below the target's rim: how far off was it?
+          this.missRatio = Math.abs(this.egg.x - this.targetNest.x) / this.targetNest.halfWidth;
+        }
       }
       if (this.state === 'flying') {
         this.egg.setMood(this.egg.vy > 0 && this.egg.y > this.targetNest.baseY + 50 ? 'scared' : 'fly');
@@ -229,6 +281,7 @@ export default class GameScene extends Phaser.Scene {
       }
     }
     this.egg.tick(dt);
+    this.updateCoach();
 
     const want = this.desiredScroll();
     this.camY += (want - this.camY) * (1 - Math.exp(-6 * dt)); // frame-rate independent easing
@@ -254,10 +307,16 @@ export default class GameScene extends Phaser.Scene {
       g.strokeCircle(n.x, n.baseY - 4, 66 * n.scaleVal);
     }
     g.lineStyle(10, 0xffffff, 0.22);
-    g.beginPath(); g.arc(x, y, 52, -Math.PI / 2, Math.PI * 1.5); g.strokePath();
+    g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, Math.PI * 1.5); g.strokePath();
+    if (this.coach) { // early on, show where the gold zone is so the very first throws make sense
+      g.lineStyle(10, 0xffdf8a, 0.5);
+      g.beginPath();
+      g.arc(x, y, 60, -Math.PI / 2 + (POWER_CENTER - SWEET_HALF) * Math.PI * 2, -Math.PI / 2 + (POWER_CENTER + SWEET_HALF) * Math.PI * 2);
+      g.strokePath();
+    }
     const sweet = Math.abs(p - POWER_CENTER) < SWEET_HALF;
     g.lineStyle(10, sweet ? 0xffdf8a : 0xffffff, 0.9);
-    g.beginPath(); g.arc(x, y, 52, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokePath();
+    g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokePath();
     // Short preview: only the launch direction, the rest stays uncertain.
     const T = this.computeT(), v = this.aimVelocity(T), k = kOf(p);
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
@@ -271,8 +330,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   checkLanding() {
-    if (this.egg.vy <= 0) return;
-    const cands = this.choiceNests ? [...this.choiceNests, this.current] : [this.targetNest, this.current];
+    if (this.egg.vy <= 0 || this.noLand === 'all') return;
+    // a bonked egg can only drop back into the nest it came from
+    const cands = this.noLand === 'target' ? [this.current]
+      : this.choiceNests ? [...this.choiceNests, this.current] : [this.targetNest, this.current];
     for (const n of cands) {
       const rimY = n.baseY - 6;
       if (this.egg.y > rimY - 16 && this.egg.y < rimY + 34 * n.scaleVal + 12) {
@@ -289,6 +350,8 @@ export default class GameScene extends Phaser.Scene {
   onLandBack() {
     this.state = 'settling';
     this.egg.settle(this.current);
+    this.trail.stop();
+    if (this.current.crumbly) this.crumbleT = CRUMBLE_SEC;
     this.egg.setMood('idle');
     this.streak = 0;
     this.registry.set('combo', 1);
@@ -309,14 +372,31 @@ export default class GameScene extends Phaser.Scene {
 
     if (perfect) this.streak++; else this.streak = 0;
     const comboMult = Math.min(5, 1 + this.streak);
-    const pts = n.bonus * (golden ? 3 : 1) * (perfect ? comboMult : 1) + (lucky ? 2 : 0);
+    this.trail.stop();
+    const passedOwl = !!this.owl;
+    if (this.owl) { this.owl.leave(); this.owl = null; }
+    this.landed++;
+    const newStage = this.landed % STAGE_NESTS === 0;
+    const hatched = Save.addNest();
+    const pts = n.bonus * (golden ? 3 : 1) * (perfect ? comboMult : 1) + (lucky ? 2 : 0) + (newStage ? STAGE_BONUS : 0);
     this.score += pts;
+    this.registry.set('landed', this.landed);
+    this.goalSlot = 0; // several goals can finish on one landing; each gets its own lines
+    this.goal('nests', 1, n);
+    if (perfect) { this.goal('perfect', 1, n); this.goal('combo', comboMult, n); }
+    if (passedOwl) this.goal('owl', 1, n);
+    this.goal('score', this.score, n);
+    this.goal('stage', Math.floor(this.landed / STAGE_NESTS) + 1, n);
     this.registry.set('score', this.score);
     this.registry.set('combo', perfect ? comboMult : 1);
-    if (Save.submit(this.score)) {
-      this.registry.set('best', Save.best);
+    // Every run feeds the all-time best (and so the egg colours); a daily run also tracks today's best.
+    const wasLoaded = Save.loaded;
+    const newAll = Save.submit(this.score);
+    const newDay = this.daily && Save.submitDaily(this.score);
+    if (this.daily ? newDay : newAll) {
+      this.registry.set('best', this.daily ? Save.dailyBest : Save.best);
       // Don't announce a "new best" against a record that hasn't loaded yet (slow cloud load).
-      if (Save.loaded) this.registry.set('newBest', true);
+      if (wasLoaded) this.registry.set('newBest', true);
     }
 
     const fx = n.landFx();
@@ -357,12 +437,77 @@ export default class GameScene extends Phaser.Scene {
       this.choiceNests = null;
     }
     this.current = n;
-    this.diff.set(this.score);
+    if (n.crumbly) this.crumbleT = CRUMBLE_SEC;
+    this.diff.set(this.landed);
     this.cleanupNests();
     this.targetNest = this.spawnNext();
     this.egg.setGolden(this.nextGolden);
     this.checkBiome();
+    if (newStage) this.stageBanner(this.landed / STAGE_NESTS + 1);
+    if (hatched >= 0) this.hatch(hatched, n);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
+  }
+
+  goal(id, value, nest) {
+    const done = Save.goalProgress(id, value);
+    if (!done) return;
+    const y = 520 + 92 * this.goalSlot++;
+    this.banner(y, 'GOAL DONE!  ' + done.text, '#c8f0a8', 34);
+    this.banner(y + 44, '+3 nests toward your next bird', '#ffffff', 28);
+    this.audio.golden();
+    Save.claimGoal().forEach((i) => this.hatch(i, nest));
+  }
+
+  stageBanner(stage) {
+    this.banner(330, 'STAGE ' + stage, '#ffe08a', 76);
+    const news = STAGE_NEWS[stage];
+    if (news) this.banner(410, news, '#ffffff', 34);
+    this.audio.milestone(5);
+    this.cameras.main.flash(160, 255, 236, 170);
+  }
+
+  banner(y, text, color, size) {
+    const t = this.add.text(GAME_W / 2, y, text, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
+      .setOrigin(0.5).setScrollFactor(0).setDepth(40).setStroke('#57703f', 8).setScale(0.4);
+    this.tweens.add({ targets: t, scale: 1, duration: 240, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, y: y - 40, delay: 1500, duration: 450, onComplete: () => t.destroy() });
+  }
+
+  // A new bird for the collection pops out of the nest just landed in.
+  hatch(i, nest) {
+    const bird = this.add.image(nest.x, nest.baseY - 20, 'bird' + i).setDepth(31);
+    const k = 72 / bird.width; // painted birds are stored at twice the drawn size
+    bird.setScale(0.3 * k);
+    this.tweens.add({ targets: bird, y: nest.baseY - 190, scale: 1.7 * k, duration: 420, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: bird, x: nest.x + (nest.x < GAME_W / 2 ? 420 : -420), y: nest.baseY - 420, alpha: 0, delay: 1500, duration: 800, ease: 'Quad.easeIn', onComplete: () => bird.destroy() });
+    this.banner(930, 'NEW BIRD: ' + BIRDS[i].name + '!', '#c8f0a8', 46);
+    this.audio.golden();
+  }
+
+  // The owl knocked the egg out of the air: it can no longer reach the next nest.
+  bonk() {
+    this.noLand = 'target';
+    this.crossed = true; this.missRatio = null; // a bonk is not a near miss
+    this.egg.vx *= -0.35;
+    this.egg.vy = Math.max(120, this.egg.vy * 0.2);
+    this.egg.setMood('scared');
+    this.popup(this.egg.x, this.egg.y - 40, 'BONK!', '#ffb95e', 44);
+    this.audio.lucky();
+    this.cameras.main.shake(140, 0.005);
+  }
+
+  updateCrumble(dt, t) {
+    if (this.crumbleT === null || this.state === 'flying' || this.state === 'over') return;
+    this.crumbleT -= dt;
+    this.current.wobble(1 - this.crumbleT / CRUMBLE_SEC, t);
+    if (this.crumbleT > 0) return;
+    this.crumbleT = null;
+    this.cancelCharge();
+    this.current.crumble();
+    this.popup(this.current.x, this.current.baseY - 120, 'CRUMBLED!', '#ffb95e', 40);
+    this.egg.vx = 0; this.egg.vy = 0;
+    this.noLand = 'all'; this.missRatio = null; this.crossed = true;
+    this.state = 'flying';
   }
 
   popup(x, y, txt, color, size = 42) {
@@ -406,6 +551,9 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
     this.state = 'over';
+    // "So close": the egg was within about 2.5 nest half-widths (roughly 30 ms of timing) of the target when it fell past it.
+    this.registry.set('near', this.missRatio !== null && this.missRatio < 2.5);
+    if (this.daily && this.score > 0) Save.finishDaily();
     this.registry.set('state', 'over');
     Save.flush(true); // save, then report that same saved best (sendScore must equal the saved best)
     this.audio.fail();
@@ -417,7 +565,10 @@ export default class GameScene extends Phaser.Scene {
     this.state = 'idle';
     this.registry.set('state', 'playing');
     this.egg.vx = 0; this.egg.vy = 0;
-    this.egg.rotation = 0; this.egg.setScale(1).setAlpha(1);
+    this.egg.rotation = 0; this.egg.setScale(this.egg.base).setAlpha(1);
+    this.noLand = null; this.crumbleT = null;
+    this.trail.stop();
+    this.current.restore();
     this.egg.setMood('idle');
     this.streak = 0;
     this.registry.set('combo', 1);
@@ -426,10 +577,41 @@ export default class GameScene extends Phaser.Scene {
     this.audio.golden();
   }
 
+  // ---- first-throw coaching ----
+
+  makeCoach() {
+    const style = { fontFamily: FONT, fontSize: '40px', fontStyle: '800', color: '#ffffff', align: 'center' };
+    this.coachTxt = this.add.text(GAME_W / 2, 1040, '', style).setOrigin(0.5).setScrollFactor(0).setDepth(40)
+      .setStroke('#57703f', 8).setVisible(false);
+    this.tweens.add({ targets: this.coachTxt, scale: 1.06, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // A brand-new player skipped the menu, so the name shows once, over the first throw, then fades.
+    if (Save.isNew && !this.registry.get('titleShown')) {
+      this.registry.set('titleShown', true);
+      const t = this.textures.exists('logo')
+        ? this.add.image(GAME_W / 2, 330, 'logo')
+        : this.add.text(GAME_W / 2, 330, 'FLEDGE', { fontFamily: FONT, fontSize: '112px', fontStyle: '800', color: '#fffdf2' })
+          .setOrigin(0.5).setStroke('#5d7a43', 14);
+      t.setScrollFactor(0).setDepth(40);
+      this.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 700, onComplete: () => t.destroy() });
+    }
+  }
+
+  updateCoach() {
+    let msg = '';
+    if (this.coach && this.throws < 3) {
+      if (this.state === 'charging') msg = 'RELEASE when the ring\nglows gold!';
+      else if (this.state === 'idle') msg = this.throws === 0 ? 'HOLD anywhere to charge' : 'HOLD again';
+    }
+    if (msg !== this._coachMsg) {
+      this._coachMsg = msg;
+      this.coachTxt.setText(msg).setVisible(!!msg);
+    }
+  }
+
   // ---- biomes & ambience ----
 
   checkBiome() {
-    const i = Math.floor(this.score / 20) % BIOMES.length;
+    const i = Math.floor(this.landed / STAGE_NESTS) % BIOMES.length; // one biome per stage
     if (i === this.biomeIndex) return;
     this.biomeIndex = i;
     const to = BIOMES[i];
@@ -443,12 +625,18 @@ export default class GameScene extends Phaser.Scene {
       return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
     };
     const apply = (cur) => {
-      this.overlay.setFillStyle(cur.overlay, cur.oa);
+      this.overlay.setFillStyle(cur.overlay, this.paintedBg ? 0 : cur.oa); // painted skies carry their own light
       this.fol1.setTint(cur.f1);
       this.fol2.setTint(cur.f2);
       this.sun.setAlpha(cur.sunA);
       this.leaves.forEach((l) => l.setTint(cur.leaf));
     };
+    if (this.paintedBg && this.textures.exists('bg' + i)) {
+      this.tweens.killTweensOf(this.bgNext);
+      if (this.bgNext.alpha > 0) this.bg.setTexture(this.bgNext.texture.key); // finish an unfinished fade
+      this.bgNext.setTexture('bg' + i).setAlpha(0);
+      this.tweens.add({ targets: this.bgNext, alpha: 1, duration: 1400, onComplete: () => { this.bg.setTexture('bg' + i); this.bgNext.setAlpha(0); } });
+    }
     if (to.rain) this.rain.start(); else this.rain.stop();
     this.fireflies.forEach((f) => f.setVisible(to.fireflies));
     const o = { t: 0 };

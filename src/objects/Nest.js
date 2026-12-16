@@ -11,6 +11,13 @@ export default class Nest {
     this.front = scene.add.image(x, y + 20, 'nestFront').setDepth(7).setScale(scale);
     this.halfWidth = 72 * scale;
     this.extras = [];
+    // A branch from the nearer edge holds up a still nest (painted art only).
+    if (!moving && scene.textures.exists('branch')) {
+      const left = x < 360;
+      // 0.55 is the height of the wood inside the picture; it meets the underside of the bowl.
+      this.branch = scene.add.image(left ? -20 : 740, y + 20 + 33 * scale, 'branch').setDepth(4.5).setOrigin(left ? 0 : 1, 0.55).setFlipX(!left);
+      this.branch.setScale(((left ? x : 720 - x) + 60) / this.branch.width);
+    }
     if (type === 'flower') {
       this.petalOff = [[-52, -6, -0.7], [52, -6, 0.7], [-30, -20, -0.2], [30, -20, 0.2]];
       this.petalOff.forEach(([ox, oy, rot]) => {
@@ -30,6 +37,26 @@ export default class Nest {
         fontFamily: '"Baloo 2", sans-serif', fontSize: '32px', fontStyle: '800', color: '#ffe9a8',
       }).setOrigin(0.5).setDepth(8).setStroke('#57703f', 6);
     }
+  }
+  // A crumbling nest looks dry and cracked, and shakes harder the closer it is to giving way.
+  setCrumbly() {
+    this.crumbly = true;
+    if (this.scene.textures.exists('nestBackDry')) {
+      this.back.setTexture('nestBackDry'); this.front.setTexture('nestFrontDry');
+    } else {
+      this.back.setTint(0xb9a08a);
+      this.front.setTint(0xc9ac92);
+    }
+  }
+  wobble(k, t) {
+    const a = Math.sin(t * 40) * 0.09 * k * k;
+    this.back.rotation = a; this.front.rotation = a;
+  }
+  crumble() { this.back.setAlpha(0.3); this.front.setAlpha(0.3); }
+  restore() { // after a rescue the nest holds (no second collapse)
+    this.crumbly = false;
+    this.back.setTexture('nestBack'); this.front.setTexture('nestFront');
+    [this.back, this.front].forEach((s) => { s.setAlpha(1).clearTint(); s.rotation = 0; });
   }
   xAt(t) { return this.baseX + (this.moving ? Math.sin(t * this.moving.speed + this.moving.phase) * this.moving.amp : 0); }
   get x() { return this.back.x; }
@@ -71,12 +98,13 @@ export default class Nest {
     this._recoilTween = this.scene.tweens.add({ targets: [this.back, this.front], y: this.baseY + 30, duration: 80, yoyo: true, ease: 'Sine.easeOut' });
   }
   fadeOut() {
-    const all = [this.back, this.front, ...this.extras, this.tag].filter(Boolean);
+    const all = [this.back, this.front, ...this.extras, this.tag, this.branch].filter(Boolean);
     this.scene.tweens.add({ targets: all, alpha: 0, duration: 350, onComplete: () => this.destroy() });
   }
   destroy() {
     this.back.destroy(); this.front.destroy();
     this.extras.forEach((e) => e.destroy());
     if (this.tag) this.tag.destroy();
+    if (this.branch) this.branch.destroy();
   }
 }

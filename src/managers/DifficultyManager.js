@@ -1,23 +1,27 @@
-// Smooth, always-fair procedural difficulty derived from current score.
-export const EASY_UNTIL = 80; // beginner-friendly plateau: ramp only begins past this score
+// Smooth, always-fair procedural difficulty. It follows the number of nests landed in this run (not the
+// score, which combos inflate), so every player meets the same new thing at the same point, and each
+// stage (8 nests) introduces one: moving nests, then the owl, then wind, then crumbling nests.
 export default class DifficultyManager {
-  constructor() { this.score = 0; }
-  set(score) { this.score = score; }
-  get ramping() { return this.score >= EASY_UNTIL; }
+  constructor() { this.nests = 0; }
+  set(nests) { this.nests = nests; }
+  get ramping() { return this.nests >= 24; }
   get params() {
-    const s = Math.max(0, this.score - EASY_UNTIL);
-    const t = Math.min(1, s / 40); // 0..1 ramp over 40 points past the easy plateau
+    const n = this.nests;
+    const ramp = (from, len) => Math.min(1, Math.max(0, n - from) / len);
+    const t = ramp(8, 40);
     return {
       gapMin: 240 + 140 * t,
       gapMax: 340 + 220 * t,
-      nestScale: 1 - 0.35 * Math.min(1, Math.max(0, s - 10) / 30),
-      moveChance: s < 5 ? 0 : Math.min(0.6, (s - 5) * 0.05),
+      nestScale: 1 - 0.35 * ramp(30, 40),
+      moveChance: n < 8 ? 0 : Math.min(0.5, 0.2 + (n - 8) * 0.012),
       moveAmp: 40 + 80 * t,
       moveSpeed: 1 + 1.2 * t,
-      windChance: s < 8 ? 0 : Math.min(0.5, (s - 8) * 0.05),
-      windMax: 120 + 240 * t,
-      goldenChance: s < 3 ? 0 : 0.12,
-      choiceChance: s < 6 ? 0 : 0.18,
+      owlChance: n < 16 ? 0 : Math.min(0.4, 0.2 + (n - 16) * 0.008),
+      windChance: n < 24 ? 0 : Math.min(0.45, 0.2 + (n - 24) * 0.01),
+      windMax: 120 + 240 * ramp(24, 40),
+      crumbleChance: n < 32 ? 0 : Math.min(0.35, 0.18 + (n - 32) * 0.006),
+      goldenChance: n < 3 ? 0 : 0.12,
+      choiceChance: n < 6 ? 0 : 0.18,
     };
   }
 }

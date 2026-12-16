@@ -1,33 +1,67 @@
-import { STORAGE_KEY, storageGet, storageSet } from './Constants.js';
+import { STORAGE_KEY, SKINS, BIRDS, storageGet, storageSet } from './Constants.js';
+import { goalsFor, GOAL_NEST_REWARD } from './Goals.js';
 import { YT } from './YTSdk.js';
 
-// Single owner of the player's best score and its persistence.
+// Single owner of the player's progress and its persistence: best score, today's daily-run best, the
+// daily streak and the chosen egg colour. All of it is one small JSON record.
 //
 // Playables rules this enforces:
 //  - saveData is never called before loadData has completed successfully (otherwise the SDK rejects it,
 //    and a blind overwrite could destroy a better saved score). Boot only waits a short soft cap for the
-//    load; if it lands late it is merged (max) into the live best and then saved if we are ahead.
-//  - the best score sent with sendScore always equals the best that was actually saved.
+//    load; if it lands late it is merged (max / newer-wins) into the live values and then saved if we are ahead.
+//  - the best score sent with sendScore always equals the best that was actually saved (endless mode only).
 //  - any earlier save format loads without error (bare number, {best}, garbage -> 0).
 //  - outside YouTube (dev preview) localStorage stands in; inside it is never touched.
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 const SAVE_DEBOUNCE_MS = 1500;
 const RETRY_DELAYS = [0, 2000, 5000, 10000, 20000, 30000];
+const DAY_MS = 86400000;
 
 const clean = (n) => { n = Math.floor(Number(n)); return Number.isFinite(n) && n > 0 ? Math.min(n, Number.MAX_SAFE_INTEGER) : 0; };
+// Days since the epoch in UTC, so every player gets the same "today" (and the same daily course).
+export const dayNumber = (ms = Date.now()) => Math.floor(ms / DAY_MS);
+
+const parseRaw = (raw) => {
+  if (raw === null || raw === undefined || raw === '') return null;
+  try { return typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return null; }
+};
 export const parseBest = (raw) => {
-  if (raw === null || raw === undefined || raw === '') return 0;
-  try {
-    const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    return typeof o === 'object' && o !== null ? clean(o.best) : clean(o);
-  } catch (e) { return 0; }
+  const o = parseRaw(raw);
+  return typeof o === 'object' && o !== null ? clean(o.best) : clean(o);
+};
+const cleanMap = (o) => {
+  const out = {};
+  if (typeof o === 'object' && o !== null) Object.keys(o).forEach((k) => { out[k] = clean(o[k]); });
+  return out;
+};
+// Every field is optional: older saves (bare number, {v:1,best}) simply have no extras.
+export const parseSave = (raw) => {
+  const o = parseRaw(raw);
+  const obj = typeof o === 'object' && o !== null ? o : {};
+  const d = typeof obj.daily === 'object' && obj.daily !== null ? obj.daily : {};
+  const s = typeof obj.streak === 'object' && obj.streak !== null ? obj.streak : {};
+  return {
+    best: parseBest(raw),
+    dailyDay: clean(d.d), dailyBest: clean(d.b),
+    streakLast: clean(s.l), streakN: clean(s.n),
+    skin: clean(obj.skin),
+    nests: clean(obj.nests),
+    goalDay: clean(obj.goals && obj.goals.d),
+    goalProg: cleanMap(obj.goals && obj.goals.p),
+  };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
 export const Save = {
   best: 0,
+  dailyDay: 0, dailyBestRaw: 0,   // best daily-run score, valid only for dailyDay
+  streakLast: 0, streakN: 0,      // last day a daily run was finished, and the run of consecutive days
+  skinIdx: 0,
+  nests: 0,                       // nests landed across all runs (drives the bird collection)
+  goalDay: 0, goalProg: {},       // today's goal progress, valid only for goalDay
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
-  _dirty: false,      // best is ahead of what is stored
+  _dirty: false,      // something is ahead of what is stored
+  _touched: false,    // an extra (daily / streak / skin) changed before the load landed
   _saved: 0,          // best value known to be stored
   _sent: 0,           // best value already reported with sendScore
   _saving: false,
@@ -39,11 +73,25 @@ export const Save = {
   onChange(cb) { this._listeners.push(cb); },
   _notify() { this._listeners.slice().forEach((cb) => { try { cb(this.best); } catch (e) {} }); },
 
+  // ---- derived values ----
+  get dailyBest() { return this.dailyDay === dayNumber() ? this.dailyBestRaw : 0; },
+  // Days in a row, still "alive" if the last finished daily run was today or yesterday.
+  get streak() {
+    const t = dayNumber();
+    return this.streakLast === t || this.streakLast === t - 1 ? this.streakN : 0;
+  },
+  get doneToday() { return this.streakLast === dayNumber(); },
+  get skin() { return this.skinIdx < SKINS.length && SKINS[this.skinIdx].at <= this.best ? this.skinIdx : 0; },
+  // Brand-new player: nothing has ever been played (so the game can open straight into a run).
+  get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0; },
+  get birds() { return BIRDS.filter((b) => b.at <= this.nests).length; },
+  get nextBird() { return BIRDS.find((b) => b.at > this.nests) || null; },
+
   // Resolves when the save is loaded OR after softCapMs (so a slow SDK can't hold up the menu).
   init(softCapMs = 1500) {
     if (this._initP) return this._initP;
     if (!YT.inEnv) {
-      this._merge(parseBest(storageGet(STORAGE_KEY)));
+      this._merge(parseSave(storageGet(STORAGE_KEY)));
       return (this._initP = Promise.resolve());
     }
     return (this._initP = Promise.race([this._loadWithRetry(), sleep(softCapMs)]));
@@ -53,16 +101,32 @@ export const Save = {
     for (const d of RETRY_DELAYS) {
       if (d) await sleep(d);
       const r = await YT.loadData();
-      if (r.ok) { this._merge(parseBest(r.data)); return; }
+      if (r.ok) { this._merge(parseSave(r.data)); return; }
     }
   },
 
-  _merge(stored) {
+  _merge(st) {
     this.loaded = true;
-    this._saved = stored; // _sent stays 0: the first game over re-reports the stored best, keeping it in sync
-    if (stored > this.best) { this.best = stored; this._notify(); }
-    // The player may already have beaten the stored best while the load was in flight — only then is a write owed.
-    this._dirty = this.best > stored;
+    this._saved = st.best; // _sent stays 0: the first game over re-reports the stored best, keeping it in sync
+    if (st.best > this.best) { this.best = st.best; this._notify(); }
+    this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
+    if (st.goalDay > this.goalDay) { this.goalDay = st.goalDay; this.goalProg = st.goalProg; }
+    else if (st.goalDay === this.goalDay) {
+      Object.keys(st.goalProg).forEach((k) => { this.goalProg[k] = Math.max(this.goalProg[k] || 0, st.goalProg[k]); });
+    }
+    if (!this._touched) {
+      Object.assign(this, { dailyDay: st.dailyDay, dailyBestRaw: st.dailyBest, streakLast: st.streakLast, streakN: st.streakN, skinIdx: st.skin });
+    } else {
+      // The player already did something before a slow load landed: keep the newer of each pair.
+      if (this.skinIdx === 0) this.skinIdx = st.skin;
+      if (st.dailyDay === this.dailyDay) this.dailyBestRaw = Math.max(this.dailyBestRaw, st.dailyBest);
+      else if (st.dailyDay > this.dailyDay) { this.dailyDay = st.dailyDay; this.dailyBestRaw = st.dailyBest; }
+      if (st.streakLast > this.streakLast) { this.streakLast = st.streakLast; this.streakN = st.streakN; }
+      else if (st.streakLast === this.streakLast) this.streakN = Math.max(this.streakN, st.streakN);
+      else if (this.streakLast === st.streakLast + 1 && this.streakN === 1) this.streakN = st.streakN + 1; // our run continues the stored streak
+    }
+    // A write is owed only if we hold something the store doesn't.
+    this._dirty = this.best > st.best || this._touched;
     if (this._dirty) this._schedule(0);
   },
 
@@ -71,10 +135,84 @@ export const Save = {
     score = clean(score);
     if (score <= this.best) return false;
     this.best = score;
-    this._dirty = true;
+    this._markDirty();
     this._notify();
-    this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
     return true;
+  },
+
+  // Daily run: returns true when `score` beats today's best.
+  submitDaily(score) {
+    score = clean(score);
+    const t = dayNumber();
+    if (this.dailyDay !== t) { this.dailyDay = t; this.dailyBestRaw = 0; }
+    if (score <= this.dailyBestRaw) return false;
+    this.dailyBestRaw = score;
+    this._markExtra();
+    return true;
+  },
+
+  // Call once when a daily run ends with a score: extends (or restarts) the streak.
+  finishDaily() {
+    const t = dayNumber();
+    if (this.streakLast === t) return;
+    this.streakN = this.streakLast === t - 1 ? this.streakN + 1 : 1;
+    this.streakLast = t;
+    this._markExtra();
+  },
+
+  // One nest landed. Returns the index of the bird that just hatched, or -1. Ordinary nests are not
+  // written one by one: they go out with the next save (new best, game over, pause); a hatch saves soon.
+  addNest() {
+    this.nests++;
+    this._touched = this._touched || !this.loaded;
+    this._dirty = true;
+    const i = BIRDS.findIndex((b) => b.at === this.nests);
+    if (i >= 0) this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
+    return i;
+  },
+
+  // Today's three goals with their progress.
+  goals() {
+    const t = dayNumber();
+    const prog = this.goalDay === t ? this.goalProg : {};
+    return goalsFor(t).map((g) => ({ ...g, have: Math.min(g.need, prog[g.id] || 0), done: (prog[g.id] || 0) >= g.need }));
+  },
+
+  // Report progress. Returns the goal if this call completed it (its reward is added by the caller).
+  goalProgress(id, value) {
+    const t = dayNumber();
+    if (this.goalDay !== t) { this.goalDay = t; this.goalProg = {}; }
+    const g = goalsFor(t).find((x) => x.id === id);
+    if (!g) return null;
+    const before = this.goalProg[id] || 0;
+    if (before >= g.need) return null;
+    const after = g.kind === 'sum' ? before + value : Math.max(before, value);
+    if (after === before) return null;
+    this.goalProg[id] = after;
+    this._touched = this._touched || !this.loaded;
+    this._dirty = true;
+    if (after < g.need) return null;
+    this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
+    return g;
+  },
+
+  // The reward for a finished goal: a few nests toward the next bird. Returns hatched bird indexes.
+  claimGoal() {
+    const hatched = [];
+    for (let k = 0; k < GOAL_NEST_REWARD; k++) { const i = this.addNest(); if (i >= 0) hatched.push(i); }
+    return hatched;
+  },
+
+  setSkin(i) {
+    if (i === this.skinIdx) return;
+    this.skinIdx = i;
+    this._markExtra();
+  },
+
+  _markExtra() { this._touched = !this.loaded; this._markDirty(); },
+  _markDirty() {
+    this._dirty = true;
+    this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
   },
 
   _schedule(ms) {
@@ -83,22 +221,35 @@ export const Save = {
     this._timer = setTimeout(() => this.flush(), ms);
   },
 
+  _record() {
+    return {
+      v: SAVE_VERSION, best: this.best,
+      daily: { d: this.dailyDay, b: this.dailyBestRaw },
+      streak: { l: this.streakLast, n: this.streakN },
+      skin: this.skinIdx,
+      nests: this.nests,
+      goals: { d: this.goalDay, p: this.goalProg },
+    };
+  },
+
   // Persist now (game over, onPause). withScore: also report to YouTube once the save is confirmed.
   async flush(withScore = false) {
     clearTimeout(this._timer);
     if (!this.loaded) return false;
     if (this._dirty && !this._saving) {
       this._saving = true;
-      const val = this.best;
+      this._dirty = false;                   // anything changed while the write is in flight re-marks it
+      const rec = this._record();
       let ok = true;
-      if (YT.inEnv) ok = await YT.saveData({ v: SAVE_VERSION, best: val });
-      else storageSet(STORAGE_KEY, String(val));
+      if (YT.inEnv) ok = await YT.saveData(rec);
+      else storageSet(STORAGE_KEY, JSON.stringify(rec));
       this._saving = false;
       if (ok) {
         this._failures = 0;
-        this._saved = Math.max(this._saved, val);
-        if (this.best === val) this._dirty = false; else this._schedule(0);
+        this._saved = Math.max(this._saved, rec.best);
+        if (this._dirty) this._schedule(0);  // changed during the write
       } else {
+        this._dirty = true;
         this._failures++;
         this._schedule(Math.min(60000, 5000 * this._failures));
       }

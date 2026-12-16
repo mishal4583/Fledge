@@ -1,34 +1,48 @@
-import { GAME_W, GAME_H, FONT } from '../utils/Constants.js';
+import { GAME_W, GAME_H, FONT, BIRDS } from '../utils/Constants.js';
 import { YT } from '../utils/YTSdk.js';
 import { Save } from '../utils/SaveStore.js';
 import AudioManager from '../managers/AudioManager.js';
+import { startRun } from '../utils/Run.js';
+
+// Painted art is optional: assets/manifest.json lists what exists (written by tools/make-art.py). Each
+// picture is loaded under the same key as its drawn stand-in, which then simply isn't drawn.
 
 // Generates every texture procedurally — warm storybook palette, zero downloaded art.
 export default class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
+  preload() {
+    // Loading screen first (it is what firstFrameReady() announces), then the pictures behind it.
+    this.cameras.main.setBackgroundColor('#b7c98e');
+    this.add.text(GAME_W / 2, GAME_H / 2, 'Loading…', { fontFamily: FONT, fontSize: '36px', fontStyle: '700', color: '#3f5a2c' }).setOrigin(0.5);
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => YT.firstFrameReady());
+    this.load.once('filecomplete-json-art', (key, type, data) => {
+      (data && data.files ? data.files : []).forEach((f) => this.load.image(f.key, 'assets/' + f.file));
+    });
+    this.load.json('art', 'assets/manifest.json');
+  }
+
   create() {
     const audio = new AudioManager();
     audio.setEnabled(YT.isAudioEnabled());
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
-    this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces();
-    // Loading screen: this is what firstFrameReady() has to announce, so it is drawn first and the
-    // SDK is only told once that frame has actually been rendered. Boot's whole display list is torn
-    // down automatically when Menu starts, so this needs no manual cleanup.
-    this.add.image(GAME_W / 2, GAME_H / 2, 'sky');
-    this.add.text(GAME_W / 2, GAME_H / 2, 'Loading…', {
-      fontFamily: FONT, fontSize: '36px', fontStyle: '700', color: '#5d7a43',
-    }).setOrigin(0.5);
-    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => YT.firstFrameReady());
+    this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl();
 
     // A late cloud load (slow SDK) must still reach the HUD.
-    Save.onChange((best) => this.registry.set('best', best));
+    // (In a daily run the HUD shows today's best instead, which a late load never changes.)
+    Save.onChange((best) => { if (!this.registry.get('daily')) this.registry.set('best', best); });
     const f = (document.fonts && document.fonts.load) ? document.fonts.load('800 48px "Baloo 2"').catch(() => {}) : Promise.resolve();
     // Save.init resolves when the save has loaded or after a short soft cap, so the menu is never held
     // up; a load that lands later is merged into Save.best and nothing is written before it completes.
-    Promise.all([f, Save.init()]).then(() => this.scene.start('Menu'));
+    // A brand-new player skips the menu and lands straight in the first throw (understand-in-seconds);
+    // returning players get the menu, which is where the daily run and egg colours live.
+    Promise.all([f, Save.init()]).then(() => {
+      if (Save.isNew) startRun(this, false);
+      else this.scene.start('Menu');
+    });
   }
   tex(key, w, h, draw) {
+    if (this.textures.exists(key)) return; // painted art was loaded under this name
     const t = this.textures.createCanvas(key, w, h);
     draw(t.getContext(), w, h);
     t.refresh();
@@ -138,6 +152,40 @@ export default class BootScene extends Phaser.Scene {
     };
     egg('egg', '#fff9ee', '#f2e5c4', '#d9c49a', 'rgba(180,150,110,0.5)');
     egg('eggGold', '#fff3c4', '#f4ca62', '#d9a63c', 'rgba(160,110,40,0.5)');
+  }
+  disc(c, x, y, rx, ry, fill, rot = 0) {
+    c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); c.fill();
+  }
+  triangle(c, pts, fill) {
+    c.fillStyle = fill; c.beginPath(); c.moveTo(pts[0], pts[1]); c.lineTo(pts[2], pts[3]); c.lineTo(pts[4], pts[5]); c.closePath(); c.fill();
+  }
+  makeBirds() {
+    BIRDS.forEach((b, i) => {
+      this.tex('bird' + i, 72, 72, (c) => {
+        if (b.crest === 3) [-0.7, 0, 0.7].forEach((a) => this.disc(c, 14 + Math.abs(a) * 4, 40 + a * 14, 12, 5, b.belly, a * 0.8));
+        else this.triangle(c, [18, 40, 4, 32, 8, 52], b.body);
+        if (b.crest === 1) this.triangle(c, [30, 18, 34, 4, 42, 17], b.body);
+        if (b.crest >= 2) this.triangle(c, [26, 20, 24, 3, 46, 15], b.body);
+        this.disc(c, 37, 39, 24, 24, b.body);
+        this.disc(c, 41, 47, 15, 14, b.belly);
+        this.disc(c, 28, 43, 11, 7, 'rgba(0,0,0,0.18)', 0.5);
+        this.disc(c, 46, 31, 7, 7, '#ffffff');
+        this.disc(c, 48, 31, 3.6, 3.6, '#2b2420');
+        this.disc(c, 49, 29.5, 1.2, 1.2, '#ffffff');
+        this.triangle(c, [58, 33, 70, 39, 57, 43], '#f0a43c');
+        this.disc(c, 30, 65, 4, 2.5, '#c9812e'); this.disc(c, 43, 65, 4, 2.5, '#c9812e');
+      });
+    });
+  }
+  makeOwl() {
+    this.tex('owl', 96, 88, (c) => {
+      this.disc(c, 16, 50, 14, 22, '#6b5140', 0.5); this.disc(c, 80, 50, 14, 22, '#6b5140', -0.5);
+      this.triangle(c, [26, 26, 24, 4, 44, 18], '#7d604a'); this.triangle(c, [70, 26, 72, 4, 52, 18], '#7d604a');
+      this.disc(c, 48, 48, 30, 34, '#8b6b52');
+      this.disc(c, 48, 60, 18, 18, '#d9c2a0');
+      [34, 62].forEach((x) => { this.disc(c, x, 36, 13, 13, '#f4e9d2'); this.disc(c, x, 36, 7, 7, '#f0b02c'); this.disc(c, x, 36, 3.6, 3.6, '#201a16'); });
+      this.triangle(c, [42, 44, 54, 44, 48, 55], '#e08a2a');
+    });
   }
   makeBits() {
     this.tex('leaf', 40, 26, (c) => {
