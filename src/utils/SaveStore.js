@@ -52,6 +52,10 @@ export const parseSave = (raw) => {
     nests: clean(obj.nests),
     goalDay: clean(obj.goals && obj.goals.d),
     goalProg: cleanMap(obj.goals && obj.goals.p),
+    bird: clean(obj.bird),                  // companion: 0 = none, 1+i = bird i
+    seenBirds: clean(obj.seen && obj.seen.b), seenEggs: clean(obj.seen && obj.seen.e),
+    worldNests: Array.isArray(obj.wn) ? obj.wn.slice(0, 16).map(clean) : [],
+    goalsDone: clean(obj.gd), streakBest: clean(obj.sb),
   };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -65,6 +69,10 @@ export const Save = {
   eggIdx: 0,                      // chosen egg (see parseSave)
   nests: 0,                       // nests landed across all runs (drives the bird collection)
   goalDay: 0, goalProg: {},       // today's goal progress, valid only for goalDay
+  birdPick: 0,                    // companion bird (see parseSave)
+  seenBirds: 0, seenEggs: 0,      // how many the player has looked at, for the "new" dots
+  worldNests: [],                 // most nests landed in each world in one visit
+  goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
   _touched: false,    // an extra (daily / streak / skin) changed before the load landed
@@ -93,6 +101,8 @@ export const Save = {
   get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0; },
   get birds() { return BIRDS.filter((b) => b.at <= this.nests).length; },
   get nextBird() { return BIRDS.find((b) => b.at > this.nests) || null; },
+  // The chosen companion's bird number, or -1.
+  get companion() { return this.birdPick > 0 && this.birdPick <= this.birds ? this.birdPick - 1 : -1; },
 
   hasWorld(i) { return i === 0 || (this.worldMask & (1 << i)) !== 0; },
   get eggPick() { return this.eggIdx <= 1 || this.hasWorld(this.eggIdx - 1) ? this.eggIdx : 0; },
@@ -121,6 +131,12 @@ export const Save = {
     if (st.best > this.best) { this.best = st.best; this._notify(); }
     this.worldMask |= st.worlds;
     if (!this._touched || this.eggIdx === 0) this.eggIdx = st.egg;
+    if (!this._touched || this.birdPick === 0) this.birdPick = st.bird;
+    this.seenBirds = Math.max(this.seenBirds, st.seenBirds);
+    this.seenEggs = Math.max(this.seenEggs, st.seenEggs);
+    st.worldNests.forEach((n, i) => { this.worldNests[i] = Math.max(this.worldNests[i] || 0, n); });
+    this.goalsDone += st.goalsDone; // like nests: added to what was counted before the load
+    this.streakBest = Math.max(this.streakBest, st.streakBest);
     this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
     if (st.goalDay > this.goalDay) { this.goalDay = st.goalDay; this.goalProg = st.goalProg; }
     else if (st.goalDay === this.goalDay) {
@@ -169,6 +185,7 @@ export const Save = {
     if (this.streakLast === t) return;
     this.streakN = this.streakLast === t - 1 ? this.streakN + 1 : 1;
     this.streakLast = t;
+    this.streakBest = Math.max(this.streakBest, this.streakN);
     this._markExtra();
   },
 
@@ -205,6 +222,7 @@ export const Save = {
     this._touched = this._touched || !this.loaded;
     this._dirty = true;
     if (after < g.need) return null;
+    this.goalsDone++;
     this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
     return g;
   },
@@ -226,6 +244,27 @@ export const Save = {
     if (i === this.eggIdx) return;
     this.eggIdx = i;
     this._markExtra();
+  },
+
+  setBird(n) {
+    if (n === this.birdPick) return;
+    this.birdPick = n;
+    this._markExtra();
+  },
+
+  markSeen(birds, eggs) {
+    const b = Math.max(this.seenBirds, birds || 0), e = Math.max(this.seenEggs, eggs || 0);
+    if (b === this.seenBirds && e === this.seenEggs) return;
+    this.seenBirds = b; this.seenEggs = e;
+    this._markExtra();
+  },
+
+  // Nests landed in world i on this visit; goes out with the next save.
+  worldLanding(i, n) {
+    if (n <= (this.worldNests[i] || 0)) return;
+    this.worldNests[i] = n;
+    this._touched = this._touched || !this.loaded;
+    this._dirty = true;
   },
 
   // The player travelled into world i: its egg is theirs from now on.
@@ -257,6 +296,10 @@ export const Save = {
       egg: this.eggIdx,
       nests: this.nests,
       goals: { d: this.goalDay, p: this.goalProg },
+      bird: this.birdPick,
+      seen: { b: this.seenBirds, e: this.seenEggs },
+      wn: Array.from(this.worldNests, (n) => n || 0),
+      gd: this.goalsDone, sb: this.streakBest,
     };
   },
 

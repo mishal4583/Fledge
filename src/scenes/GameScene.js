@@ -84,6 +84,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg = new Egg(this, this.current.x, this.current.y - 16);
     this.egg.applySkin(SKINS[Save.skin].tint);
     this.egg.setShell(...this.eggShell());
+    this.makeBuddy();
     this.state = 'idle';
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
@@ -309,6 +310,7 @@ export default class GameScene extends Phaser.Scene {
       }
     }
     this.egg.tick(dt);
+    this.placeBuddy(t);
     this.updateCoach();
 
     const want = this.desiredScroll();
@@ -407,6 +409,7 @@ export default class GameScene extends Phaser.Scene {
     const dodged = !!this.threat;
     if (this.threat) { this.threat.leave(); this.threat = null; }
     this.landed++;
+    Save.worldLanding(this.worldIdx, ((this.landed - 1) % STAGE_NESTS) + 1);
     const newStage = this.landed % STAGE_NESTS === 0;
     const hatched = Save.addNest();
     const pts = n.bonus * (golden ? 3 : 1) * (perfect ? comboMult : 1) + (lucky ? 2 : 0) + (newStage ? STAGE_BONUS : 0);
@@ -476,6 +479,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.setGolden(this.nextGolden);
     if (newStage) this.stageBanner(this.landed / STAGE_NESTS + 1);
     if (hatched >= 0) this.hatch(hatched, n);
+    this.moveBuddy();
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
 
@@ -502,6 +506,47 @@ export default class GameScene extends Phaser.Scene {
       .setOrigin(0.5).setScrollFactor(1, 0).setDepth(40).setStroke('#57703f', 8).setScale(0.4);
     this.tweens.add({ targets: t, scale: 1, duration: 240, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, y: '-=40', delay: 1500, duration: 450, onComplete: () => t.destroy() });
+  }
+
+  // The companion chosen on the birds screen perches by whichever nest you sit in.
+  makeBuddy() {
+    const i = Save.companion;
+    this.buddy = i < 0 ? null : this.add.image(0, 0, 'bird' + i).setDepth(5.8).setDisplaySize(76, 76);
+    if (!this.buddy) return;
+    this.buddyHop = 0;
+    this.buddySide = this.current.x < GAME_W / 2 ? 1 : -1;
+    this.placeBuddy(0);
+  }
+
+  // on the side of the nest that has more room, looking at the egg
+  buddySpot() {
+    const n = this.current;
+    return [Phaser.Math.Clamp(n.x + this.buddySide * (n.halfWidth + 30), 40, GAME_W - 40), n.baseY - 6];
+  }
+
+  placeBuddy(t) {
+    if (!this.buddy || this.buddyHop > 0) return;
+    const [x, y] = this.buddySpot();
+    this.buddy.setPosition(x, y + Math.sin(t * 3) * 3).setFlipX(this.buddySide > 0);
+  }
+
+  // hops over to the nest just landed in, following it if it moves
+  moveBuddy() {
+    const bird = this.buddy;
+    if (!bird) return;
+    this.buddySide = this.current.x < GAME_W / 2 ? 1 : -1;
+    const x0 = bird.x, y0 = bird.y, hop = { t: 0 };
+    bird.setFlipX(this.buddySpot()[0] < x0);
+    this.buddyHop = 1;
+    this.buddyTween?.stop();
+    this.buddyTween = this.tweens.add({
+      targets: hop, t: 1, duration: 420, ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const [x, y] = this.buddySpot();
+        bird.setPosition(x0 + (x - x0) * hop.t, y0 + (y - y0) * hop.t - Math.sin(Math.PI * hop.t) * 90);
+      },
+      onComplete: () => { this.buddyHop = 0; },
+    });
   }
 
   // A new bird for the collection pops out of the nest just landed in.

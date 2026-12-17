@@ -4,6 +4,8 @@ import { drawJourney } from '../utils/Journey.js';
 import { Save } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import { makeButton } from '../utils/Button.js';
+import { eggList } from '../utils/Eggs.js';
+import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
 import KeyFocus from '../utils/KeyFocus.js';
 import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
@@ -13,6 +15,8 @@ const AD_MIN_GAP_MS = 60000;
 const AD_FIRST_AFTER_MS = 120000; // no interstitial in a player's first two minutes: let them get hooked first
 const REVIVE_MIN_SCORE = 5;       // the rewarded "second chance" is only worth offering once a run has some weight
 const SESSION_START = Date.now();
+// kept here so that going home and back does not reset the ad spacing
+let sinceAd = 0, lastAd = 0;
 const OVER_INPUT_LOCK_MS = 400;  // a tap that was still "in flight" when the game-over panel appeared must not skip it
 const RESUME_GRACE_MS = 3000;    // how long to wait for the SDK's own onResume after an ad closes
 
@@ -93,8 +97,10 @@ export default class UIScene extends Phaser.Scene {
     this.buildSides();
     this.buildPause();
     this.buildOver();
-    this._s = -1; this._b = -1; this._c = -1; this._w = 0;
-    this._sinceAd = 0; this._lastAd = 0;
+    this.startTally();
+    // the scene is reused after a visit home, with new texts: forget what the old ones showed
+    this._s = -1; this._b = -1; this._c = -1; this._w = 0; this._n = -1;
+    this._world = this._bl = this._lv = this._st = undefined;
     this.buildKeys();
     onLayout(this, () => this.relayout());
     onInputMode(this, () => this.rewrite());
@@ -130,24 +136,24 @@ export default class UIScene extends Phaser.Scene {
     at(this.goalsP, 890, 140);
     at(this.birdsP, 890, 376);
     at(this.sideJourney, -328 - (GAME_W / 2) * 0.62, 530, 0.62);
-    // game over: the extras move beside the result panel
-    this.overBirds.setPosition(wide ? 590 : 0, wide ? -590 : 0);
-    this.overNext.setPosition(wide ? -590 : 0, wide ? 300 : 0);
-    this.overBacks.forEach((g) => g.setVisible(wide));
+    // game over: two columns on a wide screen
+    this.overTop.setPosition(wide ? -380 : 0, wide ? 240 : 0);
+    this.overLow.setPosition(wide ? 380 : 0, wide ? -340 : 0);
     this.showSides();
     this.focus.draw();
   }
 
   // Hints follow what the player is using.
   rewrite() {
-    this.againTxt.setText(words('TAP TO FLY AGAIN', 'CLICK or SPACE to fly again'));
+    this.againBtn.txt.setText('FLY AGAIN');
+    this.againHint.setText(words('or tap anywhere', 'or press SPACE'));
     this.resumeHint.setText(words('or tap anywhere · Esc', 'or click anywhere · Esc'));
     this.labelMode();
   }
 
   labelMode() {
     const daily = !!this.registry.get('daily');
-    this.modeBtn.txt.setText((daily ? 'ENDLESS' : 'DAILY RUN') + words('', '  (D)'));
+    this.modeBtn.txt.setText((daily ? 'ENDLESS' : 'DAILY') + words('', ' (D)'));
   }
 
   // Side panels are hidden while the game-over screen puts its own things there.
@@ -168,15 +174,18 @@ export default class UIScene extends Phaser.Scene {
 
   buildKeys() {
     const over = () => this.registry.get('state') === 'over';
+    const open = () => !this.card;
     this.focus = new KeyFocus(this, [
-      { box: () => [GAME_W / 2, 786, 480, 66], act: () => this.restart() },
-      { box: () => [GAME_W / 2, 888, 404, 94], act: () => this.secondChance(), on: () => !!this.reviveOn },
-      { box: () => [GAME_W / 2, 985, 364, 86], act: () => this.switchMode() },
+      { box: () => this.againBtn.box(), act: () => this.restart(), on: open },
+      { box: () => this.reviveBtn.box(), act: () => this.secondChance(), on: () => open() && this.reviveBtn.enabled },
+      { box: () => this.homeBtn.box(), act: () => this.goHome(), on: open },
+      { box: () => this.modeBtn.box(), act: () => this.switchMode(), on: open },
+      { box: () => this.cardBtn.box(), act: () => this.nextCard(), on: () => !!this.card },
     ]);
     // Pause/resume execution is only ever driven by ytgame.system.onPause/onResume
     // (wired in main.js) — no separate window-focus/visibility signal of our own,
     // per the Playables spec's "SDK is the only sanctioned pause signal" rule.
-    // Keyboard: ESC closes modals (resume / restart); arrows move between the game-over buttons.
+    // Keyboard: ESC closes modals (resume / unlock card / restart); arrows move between buttons.
     // Held keys auto-repeat: ignoring repeats keeps a long ESC press (the browser's exit-fullscreen
     // gesture) from flicking pause on and off, and we never preventDefault on ESC.
     const key = (name, fn) => this.input.keyboard.on('keydown-' + name, (e) => { if (!(e && e.repeat)) fn(); });
@@ -184,14 +193,14 @@ export default class UIScene extends Phaser.Scene {
       const st = this.registry.get('state');
       if (st === 'paused') this.resumeGame();
       else if (st === 'playing') this.pauseGame();
-      else if (st === 'over') this.restart();
+      else if (st === 'over') { if (this.card) this.nextCard(); else this.restart(); }
     });
     key('ENTER', () => {
       if (this.registry.get('state') === 'paused') this.resumeGame();
       else if (over()) this.focus.press();
     });
     key('SPACE', () => { if (over()) this.focus.press(); });
-    key('D', () => { if (over()) this.switchMode(); });
+    key('D', () => { if (over() && !this.card) this.switchMode(); });
     ['LEFT', 'UP'].forEach((n) => key(n, () => { if (over()) this.focus.move(-1); }));
     ['RIGHT', 'DOWN'].forEach((n) => key(n, () => { if (over()) this.focus.move(1); }));
   }
@@ -228,42 +237,149 @@ export default class UIScene extends Phaser.Scene {
     this.pauseDim = this.tapOn(dim, () => this.resumeGame());
   }
 
+  // The results screen: what this run moved, then one tap to fly again.
   buildOver() {
     this.overC = this.add.container(0, 0).setVisible(false).setDepth(50);
-    const dim = this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x22301a, 0.5);
-    const panel = this.add.graphics();
-    panel.fillStyle(0x3a4a2c, 0.78); panel.fillRoundedRect(100, 370, 520, 470, 34);
-    panel.lineStyle(3, 0xffffff, 0.35); panel.strokeRoundedRect(100, 370, 520, 470, 34);
-    this.titleTxt = this.add.text(GAME_W / 2, 445, 'THE EGG GOT AWAY!', { fontFamily: FONT, fontSize: '40px', fontStyle: '800', color: '#ffe9a8' }).setOrigin(0.5);
-    this.finalTxt = this.add.text(GAME_W / 2, 570, '0', { fontFamily: FONT, fontSize: '128px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5);
-    this.overBestTxt = this.add.text(GAME_W / 2, 675, 'BEST 0', { fontFamily: FONT, fontSize: '34px', fontStyle: '700', color: '#dfe9c8' }).setOrigin(0.5);
-    // Either the NEW BEST banner or, when the run fell short, how close the record is.
-    this.newBestTxt = this.add.text(GAME_W / 2, 723, 'NEW BEST!', { fontFamily: FONT, fontSize: '32px', fontStyle: '800', color: '#ffd76a' }).setOrigin(0.5).setVisible(false);
-    const again = this.againTxt = this.add.text(GAME_W / 2, 786, '', { fontFamily: FONT, fontSize: '34px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5);
-    this.tweens.add({ targets: again, alpha: 0.45, duration: 600, yoyo: true, repeat: -1 });
-    // Rewarded ad: strictly opt-in, one second chance per run (only shown where ads are available).
-    // Declining is always one tap anywhere else — nothing is gated behind watching it.
-    const rv = this.button(GAME_W / 2, 888, 380, 72, '▶  SECOND CHANCE', { onTap: () => this.secondChance() });
-    this.reviveBtn = [rv.gfx, rv.txt, rv.zone];
-    // Switch between the endless run and today's daily course.
-    this.modeBtn = makeButton(this, GAME_W / 2, 985, 340, 64, 'DAILY RUN', { fill: 0xb9c98a, size: '30px', onTap: () => this.switchMode() });
-    this.overC.add([dim, panel, this.titleTxt, this.finalTxt, this.overBestTxt, this.newBestTxt, again, rv.gfx, rv.txt, rv.zone,
-      this.modeBtn.gfx, this.modeBtn.txt, this.modeBtn.zone]);
+    const dim = this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x14240c, 0.66);
+    this.overC.add(dim);
     this.overDim = this.tapOn(dim, () => this.restart());
+    const top = this.overTop = this.add.container(0, 0);
+    const low = this.overLow = this.add.container(0, 0);
+    this.overC.add([top, low]);
+    const mid = GAME_W / 2;
+
+    panel(this, top, mid, 140, 520, 108, 'paper', { sprigs: true });
+    this.titleTxt = label(this, mid, 140, '', 46, INK);
+
+    panel(this, top, mid, 372, 540, 318, 'wood', { sprigs: true, radius: 40 });
+    const scoreLbl = label(this, mid, 252, 'SCORE', 34, GOLD);
+    this.finalTxt = label(this, mid, 344, '0', 138);
+    this.overBestTxt = label(this, mid, 446, '', 36);
+    // Either the NEW BEST banner or, when the run fell short, how close the record is.
+    this.newBestTxt = label(this, mid, 494, '', 28);
 
     // progress toward the next bird: every run moves it, which is the reason to go again
-    this.birdTxt = this.add.text(GAME_W / 2, 1070, '', { fontFamily: FONT, fontSize: '28px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5);
+    panel(this, top, mid, 604, 600, 132, 'wood');
+    this.birdTxt = label(this, mid + 40, 576, '', 32);
     this.birdBar = this.add.graphics();
-    this.birdIcon = this.add.image(132, 1095, 'bird0').setDisplaySize(80, 80);
-    this.goalTxt = this.add.text(GAME_W / 2, 1135, '', { fontFamily: FONT, fontSize: '24px', fontStyle: '700', color: '#e6efd0', align: 'center', lineSpacing: 4 }).setOrigin(0.5, 0);
-    const back = (x, y, w, h) => this.add.graphics().fillStyle(0x22301a, 0.6).fillRoundedRect(x, y, w, h, 28);
-    this.overBacks = [back(80, 1030, 540, 230), back(110, 228, 500, 130)];
-    this.overBirds = this.add.container(0, 0, [this.overBacks[0], this.birdTxt, this.birdBar, this.birdIcon, this.goalTxt]);
+    this.birdIcon = this.add.image(130, 604, 'bird0').setDisplaySize(96, 96);
+    top.add([this.titleTxt, scoreLbl, this.finalTxt, this.overBestTxt, this.newBestTxt, this.birdTxt, this.birdBar, this.birdIcon]);
+
+    panel(this, low, mid, 808, 608, 184, 'paper');
+    this.goalBox = this.add.container(0, 0);
+    low.add(this.goalBox);
+
+    this.againBtn = button(this, low, mid, 968, 520, 128, { text: 'FLY AGAIN', size: 56, sprigs: true, onTap: () => this.restart() });
+    this.againHint = label(this, mid, 1052, '', 28);
+    low.add(this.againHint);
+    // Rewarded ad: strictly opt-in, one second chance per run (only shown where ads are available).
+    // Declining is always one tap anywhere else — nothing is gated behind watching it.
+    this.reviveBtn = button(this, low, mid, 1106, 460, 96, { kind: 'leaf', radius: 46, text: '▶  SECOND CHANCE', size: 36, onTap: () => this.secondChance() });
+    this.homeBtn = button(this, low, 215, 1212, 270, 96, { text: 'HOME', onTap: () => this.goHome() });
+    // Switch between the endless run and today's daily course.
+    this.modeBtn = button(this, low, 505, 1212, 270, 96, { text: 'DAILY', onTap: () => this.switchMode() });
+    [this.againBtn, this.reviveBtn, this.homeBtn, this.modeBtn].forEach((b) => b.c.on('pointerup', () => this.registry.get('audio')?.pop()));
+
     // how close the next world was
-    this.nextTxt = this.add.text(GAME_W / 2, 262, '', { fontFamily: FONT, fontSize: '30px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5).setStroke('#2f4a24', 7);
-    this.journey = [];
-    this.overNext = this.add.container(0, 0, [this.overBacks[1], this.nextTxt]);
-    this.overC.add([this.overBirds, this.overNext]);
+    this.nextTxt = label(this, mid, 694, '', 28, CREAM, { stroke: '#2f4a24', strokeThickness: 7 });
+    top.add(this.nextTxt);
+    this.card = null;
+    this.cards = [];
+  }
+
+  // Fill the results for the run that just ended.
+  fillOver(s, b) {
+    const daily = !!this.registry.get('daily');
+    this.titleTxt.setText(this.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    if (this.titleTxt.width > 450) this.titleTxt.setScale(450 / this.titleTxt.width);
+    this.overBestTxt.setText((daily ? 'TODAY\'S BEST  ' : 'BEST  ') + b);
+    // Only a strict personal best earns the banner (tying the old record doesn't); otherwise say how far off it is.
+    const record = this.registry.get('newBest') && s > 0;
+    if (record) this.newBestTxt.setText(daily ? 'NEW BEST TODAY!' : 'NEW BEST!').setColor(GOLD).setFontSize(40);
+    else if (b > 0) {
+      const need = b - s + 1;
+      this.newBestTxt.setText(need + (need === 1 ? ' POINT' : ' POINTS') + ' TO BEAT YOUR BEST').setColor(CREAM).setFontSize(28);
+    } else this.newBestTxt.setText('');
+    // the score counts up
+    const count = { v: 0 };
+    this.countTween?.stop();
+    this.finalTxt.setText('0');
+    this.countTween = this.tweens.add({
+      targets: count, v: s, duration: Math.min(700, 90 + s * 20), ease: 'Cubic.easeOut',
+      onUpdate: () => this.finalTxt.setText(String(Math.round(count.v))), onComplete: () => this.finalTxt.setText(String(s)),
+    });
+
+    this.labelMode();
+    const offer = YT.adsAvailable && !this.registry.get('reviveUsed') && s >= REVIVE_MIN_SCORE;
+    this.reviveBtn.setEnabled(offer);
+    this.homeBtn.c.y = this.modeBtn.c.y = offer ? 1212 : 1140; // close the gap when there is nothing to offer
+    this.showBirdRow();
+
+    this.goalBox.removeAll(true);
+    goalRows(this, this.goalBox, GAME_W / 2, 754, 540, Save.goals(), { rowH: 54, size: 29, color: INK })
+      .filter((row) => row.goal.done && !this.goalsSeen.has(row.goal.id))
+      .forEach((row, i) => {
+        this.goalsSeen.add(row.goal.id);
+        this.tweens.add({ targets: row.mark, scale: { from: row.mark.scale * 2.2, to: row.mark.scale }, duration: 320, delay: 350 + i * 180, ease: 'Back.easeOut' });
+      });
+  }
+
+  // the bar fills from where it stood when the run began
+  showBirdRow() {
+    const next = Save.nextBird;
+    this.barTween?.stop();
+    this.fillBird(this.birdTxt, this.birdBar, this.birdIcon, [200, 614, 420, 28]);
+    if (!next) return;
+    const prevAt = Save.birds ? BIRDS[Save.birds - 1].at : 0;
+    const k = { v: Math.max(0, (this.nestsAtStart - prevAt) / (next.at - prevAt)) };
+    const to = (Save.nests - prevAt) / (next.at - prevAt);
+    const draw = () => this.drawBar(this.birdBar, 200, 614, 420, 28, k.v, 0xffd23f);
+    draw();
+    this.barTween = this.tweens.add({ targets: k, v: to, duration: 800, delay: 250, ease: 'Sine.easeInOut', onUpdate: draw });
+  }
+
+  // ---- unlock cards: a new bird or egg gets its own moment before the results ----
+
+  // what has been earned since the run began
+  earned() {
+    const out = [];
+    for (let i = this.birdsAtStart; i < Save.birds; i++) out.push({ title: 'NEW BIRD!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 });
+    eggList().forEach((e) => {
+      if (e.open && !this.eggsAtStart.has(e.name)) {
+        out.push({ title: 'NEW EGG!', name: e.name, tex: this.textures.exists(e.tex) ? e.tex : 'egg', tint: e.tint, size: 300 });
+      }
+    });
+    return out;
+  }
+
+  nextCard() {
+    if (this.card && this.time.now - this._cardAt < OVER_INPUT_LOCK_MS) return;
+    this.card?.destroy();
+    this.card = null;
+    const c = this.cards.shift();
+    this.focus.clear();
+    if (!c) { this._overAt = this.time.now; this.showBirdRow(); return; }
+    this._cardAt = this.time.now;
+    const card = this.card = this.add.container(0, 0).setDepth(55);
+    const dim = this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x14240c, 0.9);
+    dim.setInteractive().on('pointerdown', () => { dim.pressed = true; }).on('pointerup', () => { if (dim.pressed) this.nextCard(); });
+    const rays = this.add.graphics().setPosition(GAME_W / 2, 600);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      rays.fillStyle(0xffe08a, i % 2 ? 0.1 : 0.2);
+      rays.slice(0, 0, 430, a, a + Math.PI / 12, false).fillPath();
+    }
+    this.tweens.add({ targets: rays, angle: 360, duration: 24000, repeat: -1 });
+    const pic = this.add.image(GAME_W / 2, 600, c.tex).setTint(c.tint);
+    const k = c.size / Math.max(pic.width, pic.height);
+    pic.setScale(k * 0.3);
+    this.tweens.add({ targets: pic, scale: k, duration: 420, ease: 'Back.easeOut' });
+    card.add([dim, rays, pic]);
+    panel(this, card, GAME_W / 2, 280, 520, 120, 'paper', { sprigs: true });
+    card.add(label(this, GAME_W / 2, 280, c.title, 60, INK));
+    card.add(label(this, GAME_W / 2, 860, c.name, 56, GOLD, { stroke: '#2f4a24', strokeThickness: 8 }));
+    this.cardBtn = button(this, card, GAME_W / 2, 1020, 420, 116, { text: this.cards.length ? 'NEXT' : 'NICE!', size: 50, onTap: () => this.nextCard() });
+    this.registry.get('audio')?.golden();
   }
 
   // Taps are ignored for a beat after the panel appears (see OVER_INPUT_LOCK_MS).
@@ -310,31 +426,58 @@ export default class UIScene extends Phaser.Scene {
 
   // Flip endless <-> daily and start a fresh run in the other mode.
   switchMode() {
-    if (this._adBusy || !this.overReady()) return;
+    if (this._adBusy || this.card || !this.overReady()) return;
     this.registry.set('daily', !this.registry.get('daily'));
     this.restart();
   }
 
-  async restart() {
-    if (this._adBusy || !this.overReady()) return;
-    // Interstitial at the natural breakpoint (game over → next run): every 3rd game over, ≥60 s apart.
-    // Counting game-overs *since the last ad* means a skipped slot (60 s rule) is simply taken next time.
-    this._sinceAd++;
+  // Interstitial at the natural breakpoint (leaving the results): every 3rd game over, ≥60 s apart.
+  // Counting game-overs *since the last ad* means a skipped slot (60 s rule) is simply taken next time.
+  // Returns nothing when no ad is due, so that leaving happens at once: a second button pressed in the
+  // same instant then finds the results already gone.
+  breakpoint() {
+    sinceAd++;
     // Not in the first two minutes, and never right after a new best (don't interrupt the celebration).
     const calm = Date.now() - SESSION_START > AD_FIRST_AFTER_MS && !this.registry.get('newBest');
-    if (YT.adsAvailable && calm && this._sinceAd >= AD_EVERY_N_GAME_OVERS && Date.now() - this._lastAd > AD_MIN_GAP_MS) {
-      this._adBusy = true;
-      this._sinceAd = 0;
+    if (!(YT.adsAvailable && calm && sinceAd >= AD_EVERY_N_GAME_OVERS && Date.now() - lastAd > AD_MIN_GAP_MS)) return null;
+    this._adBusy = true;
+    sinceAd = 0;
+    return (async () => {
       try { await YT.interstitial(); }
       catch (err) { YT.logWarning(); }
-      this._lastAd = Date.now();
+      lastAd = Date.now();
       await this.settleAfterAd();
       this._adBusy = false;
-    }
+    })();
+  }
+
+  async restart() {
+    if (this._adBusy || this.card || !this.overReady()) return;
+    const ad = this.breakpoint();
+    if (ad) await ad;
     this.registry.set('state', 'playing');
     this.overC.setVisible(false);
-    this.newBestTxt.setVisible(false);
     this.scene.get('Game').scene.restart();
+    this.startTally();
+  }
+
+  async goHome() {
+    if (this._adBusy || this.card || !this.overReady()) return;
+    const ad = this.breakpoint();
+    if (ad) await ad;
+    this.registry.set('state', 'menu');
+    this.overC.setVisible(false);
+    this.scene.stop('Game');
+    this.scene.start('Menu');
+  }
+
+  // what the player had when the run began, to tell what it added
+  startTally() {
+    this.nestsAtStart = Save.nests;
+    this.birdsAtStart = Save.birds;
+    this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
+    this.goalsSeen = new Set(Save.goals().filter((g) => g.done).map((g) => g.id));
+    this.loadedAtStart = Save.loaded;
   }
 
   showJourney(landed, world) {
@@ -342,9 +485,6 @@ export default class UIScene extends Phaser.Scene {
     const next = WORLDS[worldIndexAt(((start % WORLDS.length) + WORLDS.length) % WORLDS.length, Math.floor(landed / STAGE_NESTS) + 1)];
     const left = STAGE_NESTS - (landed % STAGE_NESTS);
     this.nextTxt.setText(next.name + ' WAS ' + left + (left === 1 ? ' NEST' : ' NESTS') + ' AWAY');
-    this.journey.forEach((o) => o.destroy());
-    this.journey = drawJourney(this, 318);
-    this.overNext.add(this.journey);
   }
 
   drawBar(g, x, y, w, h, k, color) {
@@ -422,34 +562,28 @@ export default class UIScene extends Phaser.Scene {
     }
     const st = r.get('state');
     if (st === 'over' && !this.overC.visible) {
-      const daily = !!r.get('daily');
-      this.finalTxt.setText(String(s));
-      this.titleTxt.setText(r.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!');
-      this.overBestTxt.setText((daily ? 'TODAY\'S BEST  ' : 'BEST  ') + b);
-      // Only a strict personal best earns the banner (tying the old record doesn't); otherwise say how far off it is.
-      if (r.get('newBest') && s > 0) {
-        this.newBestTxt.setText(daily ? 'NEW BEST TODAY!' : 'NEW BEST!').setColor('#ffd76a').setVisible(true);
-      } else if (b > 0) {
-        const need = b - s + 1;
-        this.newBestTxt.setText(need + (need === 1 ? ' POINT' : ' POINTS') + ' TO BEAT YOUR BEST').setColor('#e6efd0').setVisible(true);
-      } else this.newBestTxt.setVisible(false);
-      this.labelMode();
-      const showRevive = YT.adsAvailable && !this.registry.get('reviveUsed') && s >= REVIVE_MIN_SCORE;
-      this.reviveBtn.forEach((el) => { el.setVisible(showRevive); if (el.input) el.input.enabled = showRevive; });
-      this.reviveOn = showRevive;
-      this.fillBird(this.birdTxt, this.birdBar, this.birdIcon, [190, 1096, 400, 22]);
+      this.fillOver(s, b);
       this.showJourney(n, world);
-      this.goalTxt.setText(this.goalLines());
       this.showSides();
       this.focus.clear();
       this._overAt = this.time.now;
       this.overDim.pressed = false;
       this.overC.setVisible(true);
+      // Against a save that had not arrived when the run began, "new" can't be told apart from "already owned".
+      this.cards = this.loadedAtStart ? this.earned() : [];
+      this.birdsAtStart = Save.birds; // a second chance must not show the same cards again
+      this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
+      if (this.cards.length) this.nextCard();
     }
-    if (st === 'playing' && this.overC.visible) this.overC.setVisible(false);
+    if (st === 'playing' && this.overC.visible) {
+      this.overC.setVisible(false);
+      this.card?.destroy();
+      this.card = null;
+    }
     if (st !== this._st) {
       this._st = st;
       if (st !== 'over') this.focus.clear();
+      this.hud.setVisible(st !== 'over'); // the results have the screen to themselves
       this.showSides();
     }
   }

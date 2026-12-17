@@ -4,6 +4,10 @@ import { YT } from './utils/YTSdk.js';
 import { Save } from './utils/SaveStore.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
+import BirdsScene from './scenes/BirdsScene.js';
+import EggsScene from './scenes/EggsScene.js';
+import MapScene from './scenes/MapScene.js';
+import DailyScene from './scenes/DailyScene.js';
 import GameScene from './scenes/GameScene.js';
 import UIScene from './scenes/UIScene.js';
 import LazyScene from './scenes/LazyScene.js';
@@ -21,7 +25,7 @@ const game = new Phaser.Game({
   render: { powerPreference: 'high-performance', antialias: true },
   disableContextMenu: true,
   disableVisibilityChange: true, // pause/resume must come from ytgame.system only, not the browser Page Visibility API
-  scene: [BootScene, MenuScene, GameScene, UIScene, LazyScene],
+  scene: [BootScene, MenuScene, BirdsScene, EggsScene, MapScene, DailyScene, GameScene, UIScene, LazyScene],
 });
 
 followWindow(game, parent);

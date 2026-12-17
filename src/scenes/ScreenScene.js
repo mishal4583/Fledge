@@ -1,0 +1,107 @@
+// What every menu screen shares: the sky behind it, groups that move apart on wide screens, a back
+// button, and the keyboard (arrows move, Enter or Space press, Esc goes back).
+import { GAME_W, GAME_H } from '../utils/Constants.js';
+import { WORLDS } from '../utils/Worlds.js';
+import { YT } from '../utils/YTSdk.js';
+import Backdrop from '../objects/Backdrop.js';
+import KeyFocus from '../utils/KeyFocus.js';
+import { isWide, onLayout, centreCamera } from '../utils/Layout.js';
+import { onInputMode } from '../utils/InputMode.js';
+import { button, panel, label, INK } from '../utils/Ui.js';
+import { startRun } from '../utils/Run.js';
+
+export default class ScreenScene extends Phaser.Scene {
+  create(data) {
+    YT.gameReady();
+    this.registry.set('state', 'menu');
+    this.audio = this.registry.get('audio');
+    this.audio.setWorld(WORLDS[0].sound);
+    centreCamera(this);
+    this.backdrop = new Backdrop(this, { pillars: false });
+    this.backdrop.setWorld(WORLDS[0]);
+    this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x14240c, 0.14).setDepth(0.6);
+    this.items = [];
+    this.groups = [];
+    this.awaited = [];
+    this.modal = null;
+    this.leaving = false;
+    this.build(data || {});
+    this.focus = new KeyFocus(this, this.items);
+    this.focus.at = data?.focus ?? -1;
+    onLayout(this, () => this.arrange());
+    onInputMode(this, () => this.rewrite());
+    this.input.once('pointerdown', () => this.audio.init());
+    this.buildKeys();
+    this.events.once('shutdown', () => this.input.keyboard.removeAllListeners());
+  }
+
+  // a container that sits in the column on tall screens and moves by (dx, dy) on wide ones
+  group(dx = 0, dy = 0) {
+    const c = this.add.container(0, 0).setDepth(1);
+    this.groups.push({ c, dx, dy });
+    return c;
+  }
+
+  // a button that the keyboard can reach too
+  press(parent, x, y, w, h, opts) {
+    const onTap = opts.onTap;
+    const b = button(this, parent, x, y, w, h, { ...opts, onTap: () => { this.audio.init(); this.audio.pop(); onTap?.(); } });
+    this.items.push({ box: b.box, act: b.act });
+    return b;
+  }
+
+  // back button, title and a count, the same on every screen
+  header(title, count, picture) {
+    const g = this.group();
+    this.press(g, 92, 84, 150, 100, { text: '‹ BACK', size: 34, radius: 34, onTap: () => this.back() });
+    panel(this, g, 375, 84, 370, 100, 'paper', { sprigs: true });
+    g.add(label(this, 375, 84, title, 44, INK));
+    panel(this, g, 644, 84, 122, 92, 'wood', { radius: 34 });
+    if (picture) g.add(this.add.image(622, 82, picture).setScale(0.5));
+    g.add(label(this, picture ? 668 : 644, 84, count, 34));
+  }
+
+  // true when the picture is there; otherwise the screen is redrawn when it arrives
+  have(key) {
+    if (this.textures.exists(key)) return true;
+    this.awaited.push(key);
+    return false;
+  }
+
+  buildKeys() {
+    const key = (name, fn) => this.input.keyboard.on('keydown-' + name, (e) => { if (!(e && e.repeat)) fn(); });
+    const press = () => { if (this.modal) this.closeModal(); else this.focus.press(); };
+    key('ESC', () => { if (this.modal) this.closeModal(); else this.back(); });
+    key('ENTER', press);
+    key('SPACE', press);
+    ['LEFT', 'UP'].forEach((n) => key(n, () => { if (!this.modal) this.focus.move(-1); }));
+    ['RIGHT', 'DOWN'].forEach((n) => key(n, () => { if (!this.modal) this.focus.move(1); }));
+  }
+
+  arrange() {
+    const wide = isWide();
+    this.groups.forEach(({ c, dx, dy }) => c.setPosition(wide ? dx : 0, wide ? dy : 0));
+    this.backdrop.layout();
+    this.focus.draw();
+  }
+
+  update() {
+    this.backdrop.sync();
+    if (!this.modal && this.awaited.some((k) => this.textures.exists(k))) this.redraw();
+  }
+
+  // A screen is left only once: a key and a tap in the same instant must not start two things.
+  leave(start) {
+    if (this.leaving) return;
+    this.leaving = true;
+    start();
+  }
+
+  go(key) { this.leave(() => this.scene.start(key)); }
+  run(daily) { this.leave(() => { this.audio.init(); startRun(this, daily); }); }
+  redraw() { if (!this.leaving) this.scene.restart({ focus: this.focus.at }); }
+  back() { this.go('Menu'); }
+  closeModal() { this.modal?.destroy(); this.modal = null; this.focus.draw(); }
+  build() {}
+  rewrite() {}
+}
