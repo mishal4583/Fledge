@@ -59,6 +59,9 @@ export const parseSave = (raw) => {
     seenBirds: clean(obj.seen && obj.seen.b), seenEggs: clean(obj.seen && obj.seen.e), seenNests: clean(obj.seen && obj.seen.n),
     worldNests: Array.isArray(obj.wn) ? obj.wn.slice(0, 16).map(clean) : [],
     goalsDone: clean(obj.gd), streakBest: clean(obj.sb),
+    // Journey: one number per level, the feathers won there, and the failed tries at the level in hand
+    journey: Array.isArray(obj.jm) ? obj.jm.slice(0, 256).map((n) => clean(n) & 7) : [],
+    failLevel: clean(obj.jf && obj.jf[0]), fails: clean(obj.jf && obj.jf[1]),
   };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -77,6 +80,8 @@ export const Save = {
   seenBirds: 0, seenEggs: 0, seenNests: 0, // how many the player has looked at, for the "new" dots
   worldNests: [],                 // most nests landed in each world in one visit
   goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
+  journey: [],                    // per level, feathers won: 1 reached home, 2 the floating one, 4 perfects
+  failLevel: 0, fails: 0,         // failed tries in a row at one level (the game eases off after a few)
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
   _touched: false,    // an extra (daily / streak / skin) changed before the load landed
@@ -102,7 +107,27 @@ export const Save = {
   get doneToday() { return this.streakLast === dayNumber(); },
   get skin() { return this.skinIdx < SKINS.length && SKINS[this.skinIdx].at <= this.best ? this.skinIdx : 0; },
   // Brand-new player: nothing has ever been played (so the game can open straight into a run).
-  get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0; },
+  get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0 && !this.journey.some(Boolean); },
+
+  // ---- journey ----
+  feathers(i) { return this.journey[i] || 0; },
+  levelDone(i) { return (this.feathers(i) & 1) !== 0; },
+  levelOpen(i) { return i === 0 || this.levelDone(i - 1); },
+  // the first level not yet finished (count = how many levels there are)
+  nextLevel(count) { let i = 0; while (i < count - 1 && this.levelDone(i)) i++; return i; },
+  get featherTotal() { return this.journey.reduce((n, m) => n + ((m || 0) & 1) + (((m || 0) >> 1) & 1) + (((m || 0) >> 2) & 1), 0); },
+  failsAt(i) { return this.failLevel === i ? this.fails : 0; },
+  levelFailed(i) {
+    this.fails = this.failsAt(i) + 1;
+    this.failLevel = i;
+    this._markExtra();
+  },
+  // A level finished with these feathers; earlier ones are kept.
+  levelWon(i, mask) {
+    this.journey[i] = this.feathers(i) | mask;
+    if (this.failLevel === i) this.fails = 0;
+    this._markExtra();
+  },
   get birds() { return BIRDS.filter((b) => b.at <= this.nests).length; },
   get nextBird() { return BIRDS.find((b) => b.at > this.nests) || null; },
   // The chosen companion's bird number, or -1.
@@ -152,6 +177,10 @@ export const Save = {
     this.seenNests = Math.max(this.seenNests, st.seenNests);
     st.worldNests.forEach((n, i) => { this.worldNests[i] = Math.max(this.worldNests[i] || 0, n); });
     this.goalsDone += st.goalsDone; // like nests: added to what was counted before the load
+    st.journey.forEach((m, i) => { this.journey[i] = (this.journey[i] || 0) | m; });
+    if (st.fails && (!this.fails || (st.failLevel === this.failLevel && st.fails > this.fails))) {
+      this.failLevel = st.failLevel; this.fails = st.fails;
+    }
     this.streakBest = Math.max(this.streakBest, st.streakBest, st.streakN); // saves from before it was kept
     this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
     if (st.goalDay > this.goalDay) { this.goalDay = st.goalDay; this.goalProg = st.goalProg; }
@@ -323,6 +352,8 @@ export const Save = {
       seen: { b: this.seenBirds, e: this.seenEggs, n: this.seenNests },
       wn: Array.from(this.worldNests, (n) => n || 0),
       gd: this.goalsDone, sb: this.streakBest,
+      jm: Array.from(this.journey, (m) => m || 0),
+      jf: [this.failLevel, this.fails],
     };
   },
 

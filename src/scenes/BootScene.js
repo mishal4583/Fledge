@@ -32,6 +32,7 @@ export default class BootScene extends Phaser.Scene {
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl(); this.makePillar();
+    this.makeJourney();
 
     // A late cloud load (slow SDK) must still reach the HUD.
     // (In a daily run the HUD shows today's best instead, which a late load never changes.)
@@ -43,7 +44,7 @@ export default class BootScene extends Phaser.Scene {
     // returning players get the menu, which is where the daily run and egg colours live.
     Promise.all([f, Save.init()]).then(() => {
       this.scene.launch('Lazy');
-      if (Save.isNew) startRun(this, false);
+      if (Save.isNew) startRun(this, false, 0); // straight into level 1
       else this.scene.start('Menu');
     });
   }
@@ -63,6 +64,29 @@ export default class BootScene extends Phaser.Scene {
     g.addColorStop(1, this.rgba(hex, 0));
     c.fillStyle = g;
     c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Stand-ins for the Journey pictures.
+  makeJourney() {
+    const quill = (c, fill, edge, spine) => {
+      c.translate(48, 48); c.rotate(0.7);
+      c.fillStyle = fill; c.strokeStyle = edge; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(0, -42); c.quadraticCurveTo(26, -18, 16, 14); c.quadraticCurveTo(10, 28, 0, 30);
+      c.quadraticCurveTo(-10, 28, -16, 14); c.quadraticCurveTo(-26, -18, 0, -42); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = spine; c.lineWidth = 4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, -30); c.lineTo(0, 42); c.stroke();
+      c.lineWidth = 2.5;
+      [-14, -2, 10].forEach((y) => { c.beginPath(); c.moveTo(0, y + 8); c.lineTo(11, y); c.moveTo(0, y + 8); c.lineTo(-11, y); c.stroke(); });
+    };
+    this.tex('feather_gold', 96, 96, (c) => quill(c, '#ffd23f', '#8a4f12', '#fff3c4'));
+    this.tex('feather_full', 96, 96, (c) => quill(c, '#ffd23f', '#8a4f12', '#fff3c4'));
+    this.tex('feather_empty', 96, 96, (c) => quill(c, '#6d6f5e', '#3c3f30', '#9a9c8a'));
+    this.tex('home_flag', 80, 140, (c) => {
+      c.strokeStyle = '#7a4f22'; c.lineWidth = 9; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(16, 134); c.lineTo(16, 10); c.stroke();
+      c.fillStyle = '#e8492f'; c.strokeStyle = '#8a2415'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(20, 14); c.lineTo(74, 34); c.lineTo(20, 58); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(16, 10, 8, 0, Math.PI * 2); c.fill();
+    });
   }
   makeSky() {
     this.tex('sky', GAME_W, GAME_H, (c, w, h) => {

@@ -1,16 +1,26 @@
 // The patterned eggs and the nests to collect: all cosmetic, each earned by playing. `progress` returns
 // [how far, how far needed] from the save, and every count in it only ever goes up, so nothing is lost again.
+// Some can also be had with level feathers: `progress` then reports whichever way is closer.
 import { SKINS, BIRDS } from './Constants.js';
 import { WORLDS } from './Worlds.js';
 
+// either `feathers` won in levels, or the other way of earning it
+const or = (feathers, how, progress) => ({
+  how: `${feathers} feathers or ${how}`,
+  progress: (s) => {
+    const [have, need] = progress(s);
+    return s.featherTotal / feathers > have / need ? [s.featherTotal, feathers, ' feathers'] : [have, need];
+  },
+});
+
 export const EGG_DESIGNS = [
-  { id: 'strawberry', name: 'STRAWBERRY', how: 'Finish 3 daily goals', progress: (s) => [s.goalsDone, 3] },
-  { id: 'watermelon', name: 'WATERMELON', how: 'Finish 10 daily goals', progress: (s) => [s.goalsDone, 10] },
+  { id: 'strawberry', name: 'STRAWBERRY', ...or(12, '3 daily goals', (s) => [s.goalsDone, 3]) },
+  { id: 'watermelon', name: 'WATERMELON', ...or(36, '10 daily goals', (s) => [s.goalsDone, 10]) },
   { id: 'bumblebee', name: 'BUMBLEBEE', how: 'Finish 25 daily goals', progress: (s) => [s.goalsDone, 25] },
   { id: 'panda', name: 'PANDA', how: 'Finish 50 daily goals', progress: (s) => [s.goalsDone, 50] },
   { id: 'galaxy', name: 'GALAXY', how: 'Daily run 3 days in a row', progress: (s) => [s.streakBest, 3], halo: 0xc8a8ff },
   { id: 'rainbow', name: 'RAINBOW', how: 'Daily run 7 days in a row', progress: (s) => [s.streakBest, 7] },
-  { id: 'clockwork', name: 'CLOCKWORK', how: 'Score 200 in one run', progress: (s) => [s.best, 200] },
+  { id: 'clockwork', name: 'CLOCKWORK', ...or(150, 'score 200', (s) => [s.best, 200]) },
   { id: 'golden', name: 'GOLDEN', how: 'Hatch every bird', progress: (s) => [s.birds, BIRDS.length] },
 ];
 
@@ -22,8 +32,8 @@ const EGGS_TO_OWN = SKINS.length - 1 + (WORLDS.length - 1) + EGG_DESIGNS.length;
 
 export const NEST_DESIGNS = [
   { id: 'strawhat', name: 'STRAW HAT', how: 'Land on 100 nests', progress: (s) => [s.nests, 100] },
-  { id: 'teacup', name: 'TEACUP', how: 'Land on 250 nests', progress: (s) => [s.nests, 250] },
-  { id: 'flowercrown', name: 'FLOWER CROWN', how: 'Land on 500 nests', progress: (s) => [s.nests, 500] },
+  { id: 'teacup', name: 'TEACUP', ...or(72, '250 nests', (s) => [s.nests, 250]) },
+  { id: 'flowercrown', name: 'FLOWER CROWN', ...or(108, '500 nests', (s) => [s.nests, 500]) },
   { id: 'cloud', name: 'CLOUD', how: 'Reach the Night world', progress: (s) => [s.hasWorld(WORLDS.length - 1) ? 1 : 0, 1] },
   { id: 'pumpkin', name: 'PUMPKIN', how: 'Daily run 5 days in a row', progress: (s) => [s.streakBest, 5] },
   { id: 'golden', name: 'GOLDEN NEST', how: 'Get every egg', progress: (s) => [eggsOwned(s), EGGS_TO_OWN] },

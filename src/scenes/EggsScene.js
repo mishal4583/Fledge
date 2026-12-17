@@ -59,7 +59,9 @@ export default class EggsScene extends ScreenScene {
             return;
           }
           name.setText(e.name);
-          how.setText(e.progress && e.progress[1] > 1 ? `${e.how}  ·  ${Math.min(...e.progress)}/${e.progress[1]}` : e.how);
+          const [have, need, unit = ''] = e.progress || [0, 0];
+          how.setText(need > 1 ? `${e.how}  ·  ${Math.min(have, need)}/${need}${unit}` : e.how);
+          how.setScale(Math.min(1, 580 / how.width));
           this.tweens.add({ targets: cell.c, angle: { from: -5, to: 5 }, duration: 70, yoyo: true, repeat: 2, onComplete: () => cell.c.setAngle(0) });
         },
       });

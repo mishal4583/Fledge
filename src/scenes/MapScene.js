@@ -11,6 +11,7 @@ export default class MapScene extends ScreenScene {
   constructor() { super('Map'); }
 
   painting() { return 'map'; }
+  back() { this.go('Levels'); } // the worlds are reached from the level path
 
   build(data) {
     this.openCard = undefined;
@@ -98,7 +99,7 @@ export default class MapScene extends ScreenScene {
       c.add(label(this, 360, 854, best ? 'BEST HERE  ' + Math.min(best, STAGE_NESTS) + ' OF ' + STAGE_NESTS + ' NESTS' : 'REACHED', 30, INK));
     } else {
       c.add(this.add.image(360, 700, icon(this, 'lock')).setScale(1.3));
-      c.add(label(this, 360, 812, 'Reach this world in a run\nto meet its creature', 32, INK));
+      c.add(label(this, 360, 812, 'Reach it in Endless or finish\nits levels to meet its creature', 30, INK));
     }
     button(this, c, 360, 954, 340, 100, { text: 'CLOSE', size: 40, onTap: () => this.closeModal() });
     this.focus.ring.clear();

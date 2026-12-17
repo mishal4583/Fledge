@@ -19,7 +19,7 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - **Free life:** one automatic "SAVED!" per run on the first miss. Landing slightly off the rim ("lucky", +2) is rewarded too.
 - **Choice nests:** from nest 6, sometimes a second, harder, +3 nest is offered (tap closer to it / ←→ to target it).
 - **Nest types:** flower, bee, frozen (cosmetic/feel only, same hitbox).
-- **Worlds:** each stage the scenery changes sunny → autumn → rain → night (visual; autumn/rain add extra gust chance once the ramp has begun).
+- **Worlds:** an endless run walks through eight worlds, one per stage (see below).
 - Best score persisted via the Playables cloud save (see *YouTube Playables compliance*).
 - **Game over feedback:** a fall that was within ~2.5 nest half-widths (≈30 ms of timing) of the target says "SO CLOSE!"; a run short of the record says how many points beat it ("N POINTS TO BEAT YOUR BEST"); the rewarded Second Chance is only offered from score 5 up.
 - Mercy rule: falling back into the nest you threw from doesn't end the run (combo resets).
@@ -31,15 +31,32 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - **Patterned eggs** (`utils/Designs.js`): strawberry, watermelon, bumblebee, panda at 3, 10, 25, 50 daily goals finished; galaxy and rainbow at 3 and 7 days in a row; clockwork at score 200; golden once every bird has hatched.
 - **Nests to sit in:** straw hat, teacup, flower crown at 100, 250, 500 nests; cloud on reaching Night; pumpkin at a 5-day streak; golden nest once every egg is owned. The chosen design is worn by the nest you sit in; the nest you aim for keeps the world's look.
 
+## Journey (level mode, the main PLAY button)
+64 hand-made levels in `utils/Levels.js`, eight to each of the eight worlds, the same on every attempt. A new player starts straight in level 1; Endless and Daily sit beside it, and only Endless sends the score to YouTube.
+- A level is 5–10 nests ending in a flagged **home** nest. Scoring does not apply; the HUD shows the level, nests to home and the three feathers.
+- **Three feathers:** (1) reach home; (2) catch the floating feather and land; (3) make the level's number of perfect landings (a golden egg counts twice). Feathers are kept across attempts.
+- **The floating feather** hangs on a harder (or, on very long hops, softer) throw than the safe one, over a wide nest. It is placed by `utils/Throw.js`, so it is always catchable, never from the gold zone, with about 100–170 ms to release. An orange arc outside the ring shows where.
+- **Wave per world:** 1 shows the new thing, 2–3 practise, 4 mixes, 5 breather, 6–7 hardest, 8 flock level with the world's creature (finishing it wins the world's egg).
+- **New thing per world:** Meadow throwing and golden eggs; Waterfall moving nests; Desert a creature to wait out; Ice Land slippery nests (only the middle 70% holds; the wicker nests under feathers do not slip), then steady wind; Volcano crumbling nests; Autumn a choice of two nests (the small one counts as one more perfect); Storm gusts the aim does not allow for, so throw in the lull; Night moon nests that fade and hold only while visible. In the first level of worlds 3–8 the hint stays up for two throws.
+- **Fairness rules** (held by the checker): never two things to wait for at once; no waiting or feather while the nest under you crumbles; a feather hop is plain and still; a choice hop offers two plain nests.
+- **Feathers open** some eggs and nests, as a second way to earn them: strawberry 12, watermelon 36, teacup 72, flower crown 108, clockwork 150.
+- One free miss per attempt, as in endless. The rewarded second chance is offered after a lost level. After 3 lost tries at a level the ring slows and the gold zone widens a little, ice holds more, lulls and moon nests last longer, without saying so.
+- The **level path** screen (one world a page) replaces the map tile; the worlds map is reached from it.
+- Save: `jm` (feathers per level, bit mask 1/2/4) and `jf` (level, failed tries). Older saves load unchanged.
+- `node tools/check-levels.mjs` checks every throw can be landed, the feather can be caught and the fairness rules hold, and ranks difficulty (timing hazards need a playthrough). Run it after editing levels.
+- Art (optional): feathers, level stones and home flag, prompt in `CODEX-JOURNEY-PROMPT.md`.
+
 ## Worlds, stages and difficulty (always fair)
 A run is a chain of stages of 6 landed nests, and each stage is a world with its own sky, egg shell, nests, perch, particles, landing sound and creature (`utils/Worlds.js`). Order: Meadow, Waterfall, Desert, Ice Land, Volcano, Autumn, Storm, Night, then round again. The daily run starts at a different world each day. Difficulty follows nests landed, never the world or the score.
 | From | New |
 |---|---|
 | Stage 1 | the toss itself (golden eggs from nest 3, choice nests from nest 6) |
-| Stage 2 (nest 6) | moving nests |
-| Stage 3 (nest 12) | the world's creature |
-| Stage 4 (nest 18) | wind |
-| Stage 5 (nest 24) | crumbling nests (never together with a creature) |
+| Stage 2 (nest 7) | moving nests |
+| Stage 3 (nest 13) | the world's creature |
+| Stage 4 (nest 19) | wind |
+| Stage 5 (nest 25) | crumbling nests (never together with a creature) |
+
+The first throw in each new world is an easy one: wide, still, no wind, creature or cracks. The stage's new thing comes on the throw after it.
 
 Creatures behave in three ways (`objects/Threat.js`): **flies across** (owl, vulture, crow, storm cloud, bat), **leaps from below** with a warning glow (fish, fire sprite), **drops from above** after shaking (icicle; only the falling one hurts). A hit drops the egg back to its own nest. Before nest 12 the creature only passes by in the background.
 

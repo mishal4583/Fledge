@@ -7,6 +7,8 @@ import { makeButton } from '../utils/Button.js';
 import { eggList, nestList } from '../utils/Eggs.js';
 import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
 import KeyFocus from '../utils/KeyFocus.js';
+import LevelResults from './LevelResults.js';
+import { LEVELS } from '../utils/Levels.js';
 import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 
@@ -51,6 +53,7 @@ export default class UIScene extends Phaser.Scene {
     this.bestLbl = this.add.text(22, 10, 'BEST', label);
     this.bestTxt = this.add.text(22, 30, '0', num).setShadow(0, 2, 'rgba(40,50,25,0.6)', 4);
     this.bestP.add([this.bestLbl, this.bestTxt]);
+    const scoreLbl = this.scoreP.list[1];
 
     // stage progress: the run always has a near goal on screen
     this.stageP = this.piece(220, 88);
@@ -58,6 +61,16 @@ export default class UIScene extends Phaser.Scene {
     this.stageBar = this.add.graphics();
     this.stageP.add([this.stageTxt, this.stageBar]);
     this._n = -1;
+
+    // Journey: the same three panels show the level, how far to home, and the feathers still to win
+    this.inLevel = this.registry.get('level') !== null && this.registry.get('level') !== undefined;
+    this.featherIcons = [40, 110, 180].map((x) => this.add.image(x, 36, 'feather_empty').setDisplaySize(52, 52));
+    this.featherNote = this.add.text(180, 70, '', { fontFamily: FONT, fontSize: '22px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5);
+    this.stageP.add([...this.featherIcons, this.featherNote]);
+    [...this.featherIcons, this.featherNote].forEach((o) => o.setVisible(this.inLevel));
+    this.stageTxt.setVisible(!this.inLevel);
+    this.stageBar.setVisible(!this.inLevel);
+    if (this.inLevel) { scoreLbl.setText('LEVEL'); this.bestLbl.setText('NESTS'); }
 
     // extra-life indicator (small egg under the score panel)
     this.lifeP = this.piece();
@@ -97,10 +110,11 @@ export default class UIScene extends Phaser.Scene {
     this.buildSides();
     this.buildPause();
     this.buildOver();
+    this.levelEnd = new LevelResults(this);
     this.startTally();
     // the scene is reused after a visit home, with new texts: forget what the old ones showed
     this._s = -1; this._b = -1; this._c = -1; this._w = 0; this._n = -1;
-    this._world = this._bl = this._lv = this._st = undefined;
+    this._world = this._bl = this._lv = this._st = this._lvl = undefined;
     this.buildKeys();
     onLayout(this, () => this.relayout());
     onInputMode(this, () => this.rewrite());
@@ -139,6 +153,7 @@ export default class UIScene extends Phaser.Scene {
     // game over: two columns on a wide screen
     this.overTop.setPosition(wide ? -380 : 0, wide ? 240 : 0);
     this.overLow.setPosition(wide ? 380 : 0, wide ? -340 : 0);
+    this.levelEnd.layout(wide);
     this.showSides();
     this.focus.draw();
   }
@@ -158,7 +173,7 @@ export default class UIScene extends Phaser.Scene {
 
   // Side panels are hidden while the game-over screen puts its own things there.
   showSides() {
-    const on = isWide() && this.registry.get('state') !== 'over';
+    const on = isWide() && !['over', 'won'].includes(this.registry.get('state'));
     [this.goalsP, this.birdsP, this.sideJourney].forEach((c) => c.setVisible(on));
     if (on) this.fillSides();
   }
@@ -173,36 +188,42 @@ export default class UIScene extends Phaser.Scene {
   }
 
   buildKeys() {
-    const over = () => this.registry.get('state') === 'over';
+    const state = () => this.registry.get('state');
+    const ended = () => state() === 'over' || state() === 'won';
     const open = () => !this.card;
+    const run = () => open() && !this.inLevel;                    // the endless / daily results
+    const inPause = () => state() === 'paused' && this.inLevel;   // the pause menu has a choice only in a level
     this.focus = new KeyFocus(this, [
-      { box: () => this.againBtn.box(), act: () => this.restart(), on: open },
-      { box: () => this.reviveBtn.box(), act: () => this.secondChance(), on: () => open() && this.reviveBtn.enabled },
-      { box: () => this.homeBtn.box(), act: () => this.goHome(), on: open },
-      { box: () => this.modeBtn.box(), act: () => this.switchMode(), on: open },
+      { box: () => this.againBtn.box(), act: () => this.restart(), on: run },
+      { box: () => this.reviveBtn.box(), act: () => this.secondChance(), on: () => run() && this.reviveBtn.enabled },
+      { box: () => this.homeBtn.box(), act: () => this.goHome(), on: run },
+      { box: () => this.modeBtn.box(), act: () => this.switchMode(), on: run },
+      ...this.levelEnd.items(() => open() && ended()),
+      { box: () => [GAME_W / 2, GAME_H / 2 + 20, 374, 102], act: () => this.resumeGame(), on: inPause },
+      ...this.pauseChoices.map((b) => ({ box: b.box, act: b.act, on: inPause })),
       { box: () => this.cardBtn.box(), act: () => this.nextCard(), on: () => !!this.card },
     ]);
     // Pause/resume execution is only ever driven by ytgame.system.onPause/onResume
     // (wired in main.js) — no separate window-focus/visibility signal of our own,
     // per the Playables spec's "SDK is the only sanctioned pause signal" rule.
-    // Keyboard: ESC closes modals (resume / unlock card / restart); arrows move between buttons.
+    // Keyboard: ESC closes modals (resume / unlock card / results); arrows move between buttons.
     // Held keys auto-repeat: ignoring repeats keeps a long ESC press (the browser's exit-fullscreen
     // gesture) from flicking pause on and off, and we never preventDefault on ESC.
     const key = (name, fn) => this.input.keyboard.on('keydown-' + name, (e) => { if (!(e && e.repeat)) fn(); });
     key('ESC', () => {
-      const st = this.registry.get('state');
-      if (st === 'paused') this.resumeGame();
-      else if (st === 'playing') this.pauseGame();
-      else if (st === 'over') { if (this.card) this.nextCard(); else this.restart(); }
+      if (state() === 'paused') this.resumeGame();
+      else if (state() === 'playing') this.pauseGame();
+      else if (ended()) { if (this.card) this.nextCard(); else if (this.inLevel) this.goLevels(); else this.restart(); }
     });
     key('ENTER', () => {
-      if (this.registry.get('state') === 'paused') this.resumeGame();
-      else if (over()) this.focus.press();
+      if (state() === 'paused') { if (this.inLevel && this.focus.at >= 0) this.focus.press(); else this.resumeGame(); }
+      else if (ended()) this.focus.press();
     });
-    key('SPACE', () => { if (over()) this.focus.press(); });
-    key('D', () => { if (over() && !this.card) this.switchMode(); });
-    ['LEFT', 'UP'].forEach((n) => key(n, () => { if (over()) this.focus.move(-1); }));
-    ['RIGHT', 'DOWN'].forEach((n) => key(n, () => { if (over()) this.focus.move(1); }));
+    key('SPACE', () => { if (ended()) this.focus.press(); });
+    key('D', () => { if (state() === 'over' && !this.card && !this.inLevel) this.switchMode(); });
+    const move = (dir) => { if (ended() || inPause()) this.focus.move(dir); };
+    ['LEFT', 'UP'].forEach((n) => key(n, () => move(-1)));
+    ['RIGHT', 'DOWN'].forEach((n) => key(n, () => move(1)));
   }
 
   drawPause(mode) {
@@ -235,6 +256,14 @@ export default class UIScene extends Phaser.Scene {
     const t2 = this.resumeHint = this.add.text(GAME_W / 2, GAME_H / 2 + 120, '', { fontFamily: FONT, fontSize: '26px', fontStyle: '700', color: '#e8f0d8' }).setOrigin(0.5);
     this.pausedC.add([dim, t1, btn.gfx, btn.txt, btn.zone, t2]);
     this.pauseDim = this.tapOn(dim, () => this.resumeGame());
+    // in a level: start it over, or leave for the level path
+    const choice = (x, text, act) => button(this, this.pausedC, x, GAME_H / 2 + 240, 270, 96, { kind: 'leaf', radius: 46, text, onTap: () => { this.registry.get('audio')?.pop(); act(); } });
+    this.pauseChoices = [
+      choice(GAME_W / 2 - 145, 'RETRY', () => this.retryFromPause()),
+      choice(GAME_W / 2 + 145, 'LEVELS', () => this.levelsFromPause()),
+    ];
+    const inLevel = this.registry.get('level') !== null && this.registry.get('level') !== undefined;
+    this.pauseChoices.forEach((b) => b.setEnabled(inLevel));
   }
 
   // The results screen: what this run moved, then one tap to fly again.
@@ -364,7 +393,7 @@ export default class UIScene extends Phaser.Scene {
     this.card = null;
     const c = this.cards.shift();
     this.focus.clear();
-    if (!c) { this._overAt = this.time.now; this.showBirdRow(); return; }
+    if (!c) { this._overAt = this.time.now; if (this.inLevel) this.levelEnd.showBird(); else this.showBirdRow(); return; }
     this._cardAt = this.time.now;
     const card = this.card = this.add.container(0, 0).setDepth(55);
     const dim = this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x14240c, 0.9);
@@ -393,7 +422,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   // Taps are ignored for a beat after the panel appears (see OVER_INPUT_LOCK_MS).
-  overReady() { return this.overC.visible && this.time.now - this._overAt >= OVER_INPUT_LOCK_MS; }
+  overReady() { return (this.overC.visible || this.levelEnd.visible) && this.time.now - this._overAt >= OVER_INPUT_LOCK_MS; }
 
   // After an ad request settles, the SDK's own onResume is what un-freezes the game. If it never arrives
   // (observed with some ad types) wait a short grace period and then run that same resume path, so the
@@ -413,6 +442,7 @@ export default class UIScene extends Phaser.Scene {
     if (!earned || this.registry.get('state') !== 'over') return;
     this.registry.set('reviveUsed', true);
     this.overC.setVisible(false);
+    this.levelEnd.hide();
     this.scene.get('Game').revive();
   }
 
@@ -461,24 +491,51 @@ export default class UIScene extends Phaser.Scene {
     })();
   }
 
-  async restart() {
+  // Every way off the results goes through here: the ad breakpoint first, then the move.
+  async leaveResults(state, go) {
     if (this._adBusy || this.card || !this.overReady()) return;
     const ad = this.breakpoint();
     if (ad) await ad;
-    this.registry.set('state', 'playing');
+    this.registry.set('state', state);
     this.overC.setVisible(false);
+    this.levelEnd.hide();
+    go();
+  }
+
+  // the same run, mode or level again
+  restart() { return this.leaveResults('playing', () => this.replay()); }
+
+  goLevel(index) {
+    return this.leaveResults('playing', () => { this.registry.set('level', index); this.replay(); });
+  }
+
+  goHome() {
+    return this.leaveResults('menu', () => { this.scene.stop('Game'); this.scene.start('Menu'); });
+  }
+
+  goLevels() {
+    const world = LEVELS[this.registry.get('level')]?.world ?? 0;
+    return this.leaveResults('menu', () => { this.scene.stop('Game'); this.scene.start('Levels', { world }); });
+  }
+
+  replay() {
     this.scene.get('Game').scene.restart();
     this.startTally();
   }
 
-  async goHome() {
-    if (this._adBusy || this.card || !this.overReady()) return;
-    const ad = this.breakpoint();
-    if (ad) await ad;
+  retryFromPause() {
+    if (this.registry.get('state') !== 'paused') return;
+    this.resumeGame();
+    this.replay();
+  }
+
+  levelsFromPause() {
+    if (this.registry.get('state') !== 'paused') return;
+    const world = LEVELS[this.registry.get('level')]?.world ?? 0;
+    this.resumeGame();
     this.registry.set('state', 'menu');
-    this.overC.setVisible(false);
     this.scene.stop('Game');
-    this.scene.start('Menu');
+    this.scene.start('Levels', { world });
   }
 
   // what the player had when the run began, to tell what it added
@@ -525,6 +582,19 @@ export default class UIScene extends Phaser.Scene {
     icon.setTexture('bird' + owned).setDisplaySize(size, size).setTint(0x1f2a16).setVisible(true); // a silhouette until it hatches
   }
 
+  // Journey's three panels: level number, nests to home, feathers.
+  showLevel(lv) {
+    const key = JSON.stringify(lv);
+    if (key === this._lvl) return;
+    this._lvl = key;
+    this.scoreTxt.setText(String(lv.index + 1));
+    this.bestTxt.setText(lv.landed + '/' + lv.total);
+    const has = [lv.landed >= lv.total, lv.feather, lv.perfects >= lv.wanted];
+    this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52));
+    this.featherNote.setText(Math.min(lv.perfects, lv.wanted) + '/' + lv.wanted);
+    this.showSides();
+  }
+
   update() {
     const r = this.registry;
     const n = r.get('landed') ?? 0;
@@ -537,17 +607,18 @@ export default class UIScene extends Phaser.Scene {
       this.sideJourney.add(drawJourney(this, 0));
       this.showSides();
     }
+    if (this.inLevel && r.get('lv')) this.showLevel(r.get('lv'));
     const s = r.get('score') ?? 0;
-    if (s !== this._s) {
+    if (!this.inLevel && s !== this._s) {
       this._s = s;
       this.scoreTxt.setText(String(s));
       this.tweens.add({ targets: this.scoreTxt, scale: 1.18, duration: 90, yoyo: true });
       this.showSides(); // goals and the next bird move with the score
     }
     const b = r.get('best') ?? 0;
-    if (b !== this._b) { this._b = b; this.bestTxt.setText(String(b)); }
+    if (!this.inLevel && b !== this._b) { this._b = b; this.bestTxt.setText(String(b)); }
     const bl = r.get('bestLabel') ?? 'BEST';
-    if (bl !== this._bl) { this._bl = bl; this.bestLbl.setText(bl); }
+    if (!this.inLevel && bl !== this._bl) { this._bl = bl; this.bestLbl.setText(bl); }
     const c = r.get('combo') ?? 1;
     if (c !== this._c) {
       this._c = c;
@@ -565,7 +636,8 @@ export default class UIScene extends Phaser.Scene {
       this.windG.setVisible(show); this.windTxt.setVisible(show);
       if (show) {
         const n = Math.min(3, Math.ceil(Math.abs(w) / 130));
-        this.windTxt.setText(w > 0 ? 'WIND ' + '›'.repeat(n) : '‹'.repeat(n) + ' WIND');
+        const name = r.get('gust') ? 'GUST' : 'WIND';
+        this.windTxt.setText(w > 0 ? name + ' ' + '›'.repeat(n) : '‹'.repeat(n) + ' ' + name);
       }
     }
     const lv = r.get('lives') ?? 0;
@@ -577,29 +649,35 @@ export default class UIScene extends Phaser.Scene {
       if (!on) this.tweens.add({ targets: this.lifeIcon, scale: { from: 0.8, to: 0.55 }, duration: 250, ease: 'Back.easeOut' });
     }
     const st = r.get('state');
-    if (st === 'over' && !this.overC.visible) {
-      this.fillOver(s, b);
-      this.showJourney(n, world);
+    const ended = st === 'over' || st === 'won';
+    const shown = this.overC.visible || this.levelEnd.visible;
+    if (ended && !shown) {
+      if (this.inLevel) this.levelEnd.show(st === 'won');
+      else {
+        this.fillOver(s, b);
+        this.showJourney(n, world);
+        this.overDim.pressed = false;
+        this.overC.setVisible(true);
+      }
       this.showSides();
       this.focus.clear();
       this._overAt = this.time.now;
-      this.overDim.pressed = false;
-      this.overC.setVisible(true);
       // Against a save that had not arrived when the run began, "new" can't be told apart from "already owned".
       this.cards = this.loadedAtStart ? this.earned() : [];
       this.birdsAtStart = Save.birds; // a second chance must not show the same cards again
       this.rememberOwned();
       if (this.cards.length) this.nextCard();
     }
-    if (st === 'playing' && this.overC.visible) {
+    if (st === 'playing' && shown) {
       this.overC.setVisible(false);
+      this.levelEnd.hide();
       this.card?.destroy();
       this.card = null;
     }
     if (st !== this._st) {
       this._st = st;
-      if (st !== 'over') this.focus.clear();
-      this.hud.setVisible(st !== 'over'); // the results have the screen to themselves
+      if (!ended) this.focus.clear();
+      this.hud.setVisible(!ended); // the results have the screen to themselves
       this.showSides();
     }
   }

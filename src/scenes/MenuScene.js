@@ -1,10 +1,12 @@
-// Home. Shown to returning players (a brand-new player goes straight into the first throw) and reached
-// again from the results screen. One big PLAY, what is waiting today, and the three collections.
+// Home. Shown to returning players (a brand-new player goes straight into level 1) and reached again from
+// the results screen. One big PLAY for the next level, Endless beside it, what is waiting today, and the
+// collections.
 import { GAME_W, BIRDS } from '../utils/Constants.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 import { WORLDS, dailyStartWorld, pickTex } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
+import { LEVELS } from '../utils/Levels.js';
 import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -37,7 +39,18 @@ export default class MenuScene extends ScreenScene {
       this.tweens.add({ targets: b, y: 382, duration: 620, yoyo: true, repeat: -1, repeatDelay: 700, ease: 'Sine.easeOut' });
     }
 
-    this.press(brand, mid, 560, 560, 156, { text: 'PLAY', size: 92, sprigs: true, onTap: () => this.run(false) });
+    // the next level; once every level is done, the path to pick one from
+    const next = Save.nextLevel(LEVELS.length), allDone = Save.levelDone(LEVELS.length - 1);
+    const play = this.press(brand, 262, 560, 380, 156, {
+      text: 'PLAY', size: 76, sprigs: true, onTap: () => (allDone ? this.go('Levels') : this.run(false, next)),
+    });
+    play.txt.y = -22;
+    play.c.add(label(this, 0, 40, allDone ? 'ALL LEVELS' : 'LEVEL ' + (next + 1), 32, '#4a2a0c'));
+    const endless = this.press(brand, 562, 560, 180, 156, { kind: 'leaf', radius: 44, text: 'ENDLESS', size: 34, onTap: () => this.run(false) });
+    if (Save.best > 0) {
+      endless.txt.y = -18;
+      endless.c.add(label(this, 0, 30, 'BEST ' + Save.best, 28, CREAM));
+    }
 
     // today
     const today = dailyStartWorld(dayNumber());
@@ -72,7 +85,7 @@ export default class MenuScene extends ScreenScene {
       () => this.go('Birds'));
     tile(mid, 'EGGS', this.add.image(0, -22, pickTex(this.textures, egg.tex, 'egg')).setScale(1.15).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
       () => this.go('Eggs'));
-    tile(580, 'MAP', this.add.image(0, -22, icon(this, 'map')).setScale(1.05), false, () => this.go('Map'));
+    tile(580, 'LEVELS', this.add.image(0, -22, icon(this, 'map')).setScale(1.05), false, () => this.go('Levels'));
 
     // tapping the egg goes to the eggs too
     const zone = this.add.container(perch.x, 380);

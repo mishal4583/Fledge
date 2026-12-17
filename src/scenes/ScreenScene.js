@@ -58,7 +58,10 @@ export default class ScreenScene extends Phaser.Scene {
     panel(this, g, 375, 84, 370, 100, 'paper', { sprigs: true });
     g.add(label(this, 375, 84, title, 44, INK));
     panel(this, g, 644, 84, 122, 92, 'wood', { radius: 34 });
-    if (picture) g.add(this.add.image(622, 82, picture).setScale(0.5));
+    if (picture) {
+      const pic = this.add.image(622, 82, picture);
+      g.add(pic.setScale(48 / Math.max(pic.width, pic.height)));
+    }
     g.add(label(this, picture ? 668 : 644, 84, count, 34));
   }
 
@@ -112,7 +115,7 @@ export default class ScreenScene extends Phaser.Scene {
   }
 
   go(key) { this.leave(() => this.scene.start(key)); }
-  run(daily) { this.leave(() => { this.audio.init(); startRun(this, daily); }); }
+  run(daily, level = null) { this.leave(() => { this.audio.init(); startRun(this, daily, level); }); }
   redraw() { if (!this.leaving) this.scene.restart({ focus: this.focus.at }); }
   back() { this.go('Menu'); }
   closeModal() { this.modal?.destroy(); this.modal = null; this.focus.draw(); }
