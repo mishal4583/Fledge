@@ -4,7 +4,7 @@ import { GAME_W, BIRDS } from '../utils/Constants.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 import { WORLDS, dailyStartWorld, pickTex } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
-import { eggList, chosenEgg } from '../utils/Eggs.js';
+import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -26,7 +26,9 @@ export default class MenuScene extends ScreenScene {
     const bird = Save.companion >= 0 ? Save.companion : Save.birds - 1; // the latest one, until you choose
     const perch = this.add.container(bird >= 0 ? 296 : mid, 372);
     const shell = this.add.image(0, -24, pickTex(this.textures, egg.tex, 'egg')).setScale(1.9).setTint(egg.tint);
-    perch.add([this.add.image(0, 46, 'nestBack').setScale(1.5), shell, this.add.image(0, 46, 'nestFront').setScale(1.5)]);
+    const suffix = nestList()[Save.nestPick].suffix;
+    const worn = suffix && this.have('nestBack' + suffix) ? suffix : '';
+    perch.add([this.add.image(0, 46, 'nestBack' + worn).setScale(1.5), shell, this.add.image(0, 46, 'nestFront' + worn).setScale(1.5)]);
     brand.add(perch);
     this.tweens.add({ targets: shell, y: -36, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (bird >= 0) {
@@ -56,6 +58,7 @@ export default class MenuScene extends ScreenScene {
 
     // the collections
     const open = eggList().filter((e) => e.open).length;
+    const nestsOpen = nestList().filter((e) => e.open).length - 1; // not counting the world's own
     const tile = (x, name, picture, fresh, onTap) => {
       const t = this.press(hub, x, 1122, 196, 180, { kind: 'wood', onTap });
       t.c.add([picture, label(this, 0, 56, name, 36, CREAM)]);
@@ -67,7 +70,7 @@ export default class MenuScene extends ScreenScene {
     };
     tile(140, 'BIRDS', this.add.image(0, -22, 'bird' + Math.min(1, BIRDS.length - 1)).setDisplaySize(104, 104), Save.birds > Save.seenBirds,
       () => this.go('Birds'));
-    tile(mid, 'EGGS', this.add.image(0, -22, pickTex(this.textures, egg.tex, 'egg')).setScale(1.15).setTint(egg.tint), open > Save.seenEggs,
+    tile(mid, 'EGGS', this.add.image(0, -22, pickTex(this.textures, egg.tex, 'egg')).setScale(1.15).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
       () => this.go('Eggs'));
     tile(580, 'MAP', this.add.image(0, -22, icon(this, 'map')).setScale(1.05), false, () => this.go('Map'));
 

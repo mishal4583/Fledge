@@ -5,7 +5,7 @@ import { WORLDS } from '../utils/Worlds.js';
 import { YT } from '../utils/YTSdk.js';
 import Backdrop from '../objects/Backdrop.js';
 import KeyFocus from '../utils/KeyFocus.js';
-import { isWide, onLayout, centreCamera } from '../utils/Layout.js';
+import { view, isWide, showsSides, onLayout, centreCamera } from '../utils/Layout.js';
 import { onInputMode } from '../utils/InputMode.js';
 import { button, panel, label, INK } from '../utils/Ui.js';
 import { startRun } from '../utils/Run.js';
@@ -25,6 +25,7 @@ export default class ScreenScene extends Phaser.Scene {
     this.awaited = [];
     this.modal = null;
     this.leaving = false;
+    this.art = null;
     this.build(data || {});
     this.focus = new KeyFocus(this, this.items);
     this.focus.at = data?.focus ?? -1;
@@ -78,7 +79,20 @@ export default class ScreenScene extends Phaser.Scene {
     ['RIGHT', 'DOWN'].forEach((n) => key(n, () => { if (!this.modal) this.focus.move(1); }));
   }
 
+  // A screen may have a painting of its own behind it, in place of the meadow.
+  painting() { return null; }
+
+  paint() {
+    const name = this.painting();
+    if (!name) return;
+    const key = showsSides() && this.have('uibgw_' + name) ? 'uibgw_' + name : this.have('uibg_' + name) ? 'uibg_' + name : null;
+    this.art?.destroy();
+    this.art = key ? this.add.image(GAME_W / 2, GAME_H / 2, key).setDepth(0.55) : null;
+    this.art?.setScale(Math.max(view.w / this.art.width, view.h / this.art.height));
+  }
+
   arrange() {
+    this.paint();
     const wide = isWide();
     this.groups.forEach(({ c, dx, dy }) => c.setPosition(wide ? dx : 0, wide ? dy : 0));
     this.backdrop.layout();

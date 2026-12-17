@@ -43,15 +43,20 @@ export default class Nest {
     } else this.branch.setTexture(key);
     this.branch.setScale(((left ? this.baseX : 720 - this.baseX) + 60) / this.branch.width);
   }
-  // Textures and tint for the current world and state.
+  // The nest design you chose, worn by the nest you sit in ('' = the world's own).
+  setDesign(suffix) {
+    this.design = suffix && this.scene.textures.exists('nestBack' + suffix) ? suffix : '';
+    this.skin();
+  }
+  // Textures and tint for the current world, design and state.
   skin() {
-    const tex = this.scene.textures;
-    const dry = this.crumbly && tex.exists('nestBackDry' + this.art);
-    this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + this.art);
-    this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + this.art);
+    const tex = this.scene.textures, art = this.design || this.art;
+    const dry = this.crumbly && tex.exists('nestBackDry' + art);
+    this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + art);
+    this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + art);
     this.back.clearTint(); this.front.clearTint();
     if (this.crumbly && !dry) { this.back.setTint(0xb9a08a); this.front.setTint(0xc9ac92); }
-    else if (this.type === 'frozen' && this.art !== '_ice') { this.back.setTint(0xbfe0ff); this.front.setTint(0xcfe8ff); }
+    else if (this.type === 'frozen' && art !== '_ice') { this.back.setTint(0xbfe0ff); this.front.setTint(0xcfe8ff); }
   }
   // A crumbling nest looks dry and cracked, and shakes harder the closer it is to giving way.
   setCrumbly() {

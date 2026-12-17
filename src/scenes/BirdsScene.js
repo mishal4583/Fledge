@@ -7,6 +7,8 @@ import ScreenScene from './ScreenScene.js';
 export default class BirdsScene extends ScreenScene {
   constructor() { super('Birds'); }
 
+  painting() { return 'birds'; }
+
   build() {
     const top = this.group(-380, 280), bottom = this.group(380, -262); // two columns on a wide screen
     this.header('MY BIRDS', Save.birds + '/' + BIRDS.length);
@@ -25,7 +27,7 @@ export default class BirdsScene extends ScreenScene {
       if (!got) pic.setTint(0x14200c).setAlpha(0.55);
       const ink = mine ? INK : CREAM;
       card.c.add([pic, label(this, 0, 74, got ? b.name : (b.at - Save.nests) + ' NESTS', 28, ink)]);
-      if (mine) card.c.add(label(this, 0, -84, 'WITH YOU', 28, INK));
+      if (mine) card.c.add(label(this, 0, -80, 'WITH YOU', 28, INK));
     });
 
     const next = Save.nextBird;

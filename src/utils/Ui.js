@@ -1,5 +1,5 @@
 // The look of the menu screens: carved green wood, cream paper and honey buttons, with leaf sprigs.
-// Everything is drawn here at the size asked for, so it needs no art files.
+// The painted pieces (kit_*) are cut to the size asked for; without them the same things are drawn here.
 import { FONT, mulberry32 } from './Constants.js';
 
 export const INK = '#4a2a0c';
@@ -38,9 +38,41 @@ function canvas(scene, key, w, h, draw) {
   return key;
 }
 
+// A painted pill: the two round ends keep their shape and the middle stretches.
+function pill(c, img, w, h) {
+  const cap = 72, sw = img.width, sh = img.height, d = Math.min(Math.round((cap * h) / sh), Math.floor(w / 2));
+  c.drawImage(img, 0, 0, cap, sh, 0, 0, d, h);
+  c.drawImage(img, cap, 0, sw - 2 * cap, sh, d, 0, w - 2 * d, h);
+  c.drawImage(img, sw - cap, 0, cap, sh, w - d, 0, d, h);
+}
+
+// A painted panel cut in nine: corners keep their shape, edges and middle stretch.
+function sliced(c, img, w, h, d) {
+  const s = 64, sw = img.width, sh = img.height;
+  const from = (size) => [[0, s], [s, size - 2 * s], [size - s, s]];
+  const to = (size) => [[0, d], [d, size - 2 * d], [size - d, d]];
+  const xs = from(sw), ys = from(sh), xd = to(w), yd = to(h);
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      if (xd[i][1] > 0 && yd[j][1] > 0) c.drawImage(img, xs[i][0], ys[j][0], xs[i][1], ys[j][1], xd[i][0], yd[j][0], xd[i][1], yd[j][1]);
+    }
+  }
+}
+
 // A board of one kind, w x h (plus its shadow underneath).
 export function board(scene, kind, w, h, radius = 30) {
   const k = KINDS[kind], r = Math.min(radius, h / 2, w / 2);
+  const isPill = r >= h / 2 - 1 && scene.textures.exists('kit_btn_' + kind);
+  const art = isPill ? 'kit_btn_' + kind : 'kit_' + kind;
+  if (scene.textures.exists(art)) {
+    return canvas(scene, `ui_${art}_${w}x${h}_${r}`, w, h + SHADOW, (c) => {
+      const img = scene.textures.get(art).getSourceImage();
+      // the painted corner has a radius of 42 in a 64 px slice
+      const d = isPill ? 0 : Math.min(Math.round((64 * r) / 42), Math.floor(Math.min(w, h) / 2));
+      c.fillStyle = 'rgba(20,30,5,0.34)'; round(c, 1, SHADOW, w - 2, h, isPill ? h / 2 : (d * 42) / 64); c.fill();
+      if (isPill) pill(c, img, w, h); else sliced(c, img, w, h, d);
+    });
+  }
   return canvas(scene, `ui_${kind}_${w}x${h}_${r}`, w, h + SHADOW, (c) => {
     c.fillStyle = 'rgba(20,30,5,0.34)'; round(c, 0, SHADOW, w, h, r); c.fill();
     c.fillStyle = k.rim; round(c, 0, 0, w, h, r); c.fill();

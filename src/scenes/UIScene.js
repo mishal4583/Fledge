@@ -4,7 +4,7 @@ import { drawJourney } from '../utils/Journey.js';
 import { Save } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import { makeButton } from '../utils/Button.js';
-import { eggList } from '../utils/Eggs.js';
+import { eggList, nestList } from '../utils/Eggs.js';
 import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
 import KeyFocus from '../utils/KeyFocus.js';
 import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera } from '../utils/Layout.js';
@@ -349,6 +349,12 @@ export default class UIScene extends Phaser.Scene {
         out.push({ title: 'NEW EGG!', name: e.name, tex: this.textures.exists(e.tex) ? e.tex : 'egg', tint: e.tint, size: 300 });
       }
     });
+    nestList().forEach((e) => {
+      if (e.open && !this.nestsOwned.has(e.name)) {
+        const tex = 'nestBack' + e.suffix; // the back layer is the whole nest
+        out.push({ title: 'NEW NEST!', name: e.name, tex: this.textures.exists(tex) ? tex : 'nestBack', tint: 0xffffff, size: 400 });
+      }
+    });
     return out;
   }
 
@@ -363,11 +369,15 @@ export default class UIScene extends Phaser.Scene {
     const card = this.card = this.add.container(0, 0).setDepth(55);
     const dim = this.add.rectangle(GAME_W / 2, GAME_H / 2, 10000, 10000, 0x14240c, 0.9);
     dim.setInteractive().on('pointerdown', () => { dim.pressed = true; }).on('pointerup', () => { if (dim.pressed) this.nextCard(); });
-    const rays = this.add.graphics().setPosition(GAME_W / 2, 600);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      rays.fillStyle(0xffe08a, i % 2 ? 0.1 : 0.2);
-      rays.slice(0, 0, 430, a, a + Math.PI / 12, false).fillPath();
+    let rays;
+    if (this.textures.exists('kit_burst')) rays = this.add.image(GAME_W / 2, 600, 'kit_burst').setScale(1.25);
+    else {
+      rays = this.add.graphics().setPosition(GAME_W / 2, 600);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        rays.fillStyle(0xffe08a, i % 2 ? 0.1 : 0.2);
+        rays.slice(0, 0, 430, a, a + Math.PI / 12, false).fillPath();
+      }
     }
     this.tweens.add({ targets: rays, angle: 360, duration: 24000, repeat: -1 });
     const pic = this.add.image(GAME_W / 2, 600, c.tex).setTint(c.tint);
@@ -475,9 +485,15 @@ export default class UIScene extends Phaser.Scene {
   startTally() {
     this.nestsAtStart = Save.nests;
     this.birdsAtStart = Save.birds;
-    this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
+    this.rememberOwned();
     this.goalsSeen = new Set(Save.goals().filter((g) => g.done).map((g) => g.id));
     this.loadedAtStart = Save.loaded;
+  }
+
+  // the eggs and nests already owned, so a later unlock can be told apart
+  rememberOwned() {
+    this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
+    this.nestsOwned = new Set(nestList().filter((e) => e.open).map((e) => e.name));
   }
 
   showJourney(landed, world) {
@@ -572,7 +588,7 @@ export default class UIScene extends Phaser.Scene {
       // Against a save that had not arrived when the run began, "new" can't be told apart from "already owned".
       this.cards = this.loadedAtStart ? this.earned() : [];
       this.birdsAtStart = Save.birds; // a second chance must not show the same cards again
-      this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
+      this.rememberOwned();
       if (this.cards.length) this.nextCard();
     }
     if (st === 'playing' && this.overC.visible) {

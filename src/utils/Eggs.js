@@ -1,6 +1,7 @@
 // Everything the egg can be: following the world, the cream egg in each colour earned by score,
-// and the shell of every world travelled to.
+// the shell of every world travelled to and the patterned designs. And the nests to sit in.
 import { SKINS } from './Constants.js';
+import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG, met } from './Designs.js';
 import { WORLDS } from './Worlds.js';
 import { Save } from './SaveStore.js';
 
@@ -14,6 +15,19 @@ export function eggList() {
     ...WORLDS.map((w, i) => ({
       egg: 1 + i, name: w.name + ' EGG', tex: w.egg, tint: 0xffffff, open: Save.hasWorld(i), how: 'Travel to ' + w.name,
     })).slice(1),
+    ...EGG_DESIGNS.map((d, i) => ({
+      egg: DESIGN_EGG + i, name: d.name, tex: 'egg_' + d.id, tint: 0xffffff, open: met(d, Save), how: d.how, progress: d.progress(Save),
+    })),
+  ];
+}
+
+// The world's own nest first, then every design.
+export function nestList() {
+  return [
+    { nest: 0, name: 'WORLD NEST', suffix: '', open: true, how: 'Changes with each world' },
+    ...NEST_DESIGNS.map((d, i) => ({
+      nest: i + 1, name: d.name, suffix: '_d_' + d.id, open: met(d, Save), how: d.how, progress: d.progress(Save),
+    })),
   ];
 }
 

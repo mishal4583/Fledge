@@ -3,6 +3,7 @@ import { Save, dayNumber } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
+import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG } from '../utils/Designs.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
 import Threat from '../objects/Threat.js';
 import { WORLDS, worldIndexAt, dailyStartWorld } from '../utils/Worlds.js';
@@ -80,6 +81,7 @@ export default class GameScene extends Phaser.Scene {
     this.nests = [];
     this.choiceNests = null;
     this.current = this.spawnNest(GAME_W / 2, 600, { scale: 1, moving: null });
+    this.current.setDesign(this.nestDesign());
     this.targetNest = this.spawnNext();
     this.egg = new Egg(this, this.current.x, this.current.y - 16);
     this.egg.applySkin(SKINS[Save.skin].tint);
@@ -471,6 +473,7 @@ export default class GameScene extends Phaser.Scene {
       this.choiceNests = null;
     }
     this.current = n;
+    n.setDesign(this.nestDesign());
     this.diff.set(this.landed);
     this.cleanupNests();
     if (newStage) this.enterWorld(); // before the next nest is made, so it belongs to the new world
@@ -687,9 +690,19 @@ export default class GameScene extends Phaser.Scene {
 
   // ---- worlds & ambience ----
 
+  // The nest design you chose, as a texture suffix ('' = each world's own nest).
+  nestDesign() {
+    const d = NEST_DESIGNS[Save.nestPick - 1];
+    return d ? '_d_' + d.id : '';
+  }
+
   // Which shell the egg wears here: [texture prefix, glow colour].
   eggShell() {
     const pick = Save.eggPick;
+    if (pick >= DESIGN_EGG) {
+      const d = EGG_DESIGNS[pick - DESIGN_EGG];
+      return ['egg_' + d.id, d.halo ?? null];
+    }
     const w = pick === 0 ? this.world : WORLDS[Math.max(0, pick - 1)];
     return [w.egg, w.halo];
   }

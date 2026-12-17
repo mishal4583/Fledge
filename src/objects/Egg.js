@@ -66,7 +66,9 @@ export default class Egg extends Phaser.GameObjects.Image {
     if (this.painted) {
       const key = this.shell + SUFFIX[m];
       const tex = this.scene.textures;
-      this.setTexture(tex.exists(key) ? key : tex.exists('egg' + SUFFIX[m]) ? 'egg' + SUFFIX[m] : 'egg');
+      // a shell whose other faces have not arrived yet keeps its resting face rather than turning cream
+      const rest = this.shell !== 'egg' && tex.exists(this.shell) ? this.shell : 'egg';
+      this.setTexture(tex.exists(key) ? key : rest !== 'egg' ? rest : tex.exists('egg' + SUFFIX[m]) ? 'egg' + SUFFIX[m] : 'egg');
     } else {
       this.setTexture(this.golden ? 'eggGold' : 'egg');
       this.face.setTexture(FACES[m] || 'faceIdle');

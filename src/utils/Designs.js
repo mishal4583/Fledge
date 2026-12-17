@@ -1,0 +1,38 @@
+// The patterned eggs and the nests to collect: all cosmetic, each earned by playing. `progress` returns
+// [how far, how far needed] from the save, and every count in it only ever goes up, so nothing is lost again.
+import { SKINS, BIRDS } from './Constants.js';
+import { WORLDS } from './Worlds.js';
+
+export const EGG_DESIGNS = [
+  { id: 'strawberry', name: 'STRAWBERRY', how: 'Finish 3 daily goals', progress: (s) => [s.goalsDone, 3] },
+  { id: 'watermelon', name: 'WATERMELON', how: 'Finish 10 daily goals', progress: (s) => [s.goalsDone, 10] },
+  { id: 'bumblebee', name: 'BUMBLEBEE', how: 'Finish 25 daily goals', progress: (s) => [s.goalsDone, 25] },
+  { id: 'panda', name: 'PANDA', how: 'Finish 50 daily goals', progress: (s) => [s.goalsDone, 50] },
+  { id: 'galaxy', name: 'GALAXY', how: 'Daily run 3 days in a row', progress: (s) => [s.streakBest, 3], halo: 0xc8a8ff },
+  { id: 'rainbow', name: 'RAINBOW', how: 'Daily run 7 days in a row', progress: (s) => [s.streakBest, 7] },
+  { id: 'clockwork', name: 'CLOCKWORK', how: 'Score 200 in one run', progress: (s) => [s.best, 200] },
+  { id: 'golden', name: 'GOLDEN', how: 'Hatch every bird', progress: (s) => [s.birds, BIRDS.length] },
+];
+
+// every egg there is to earn: the colours after cream, the world shells and the designs above
+const eggsOwned = (s) => SKINS.slice(1).filter((k) => s.best >= k.at).length
+  + WORLDS.slice(1).filter((w, i) => s.hasWorld(i + 1)).length
+  + EGG_DESIGNS.filter((d) => met(d, s)).length;
+const EGGS_TO_OWN = SKINS.length - 1 + (WORLDS.length - 1) + EGG_DESIGNS.length;
+
+export const NEST_DESIGNS = [
+  { id: 'strawhat', name: 'STRAW HAT', how: 'Land on 100 nests', progress: (s) => [s.nests, 100] },
+  { id: 'teacup', name: 'TEACUP', how: 'Land on 250 nests', progress: (s) => [s.nests, 250] },
+  { id: 'flowercrown', name: 'FLOWER CROWN', how: 'Land on 500 nests', progress: (s) => [s.nests, 500] },
+  { id: 'cloud', name: 'CLOUD', how: 'Reach the Night world', progress: (s) => [s.hasWorld(WORLDS.length - 1) ? 1 : 0, 1] },
+  { id: 'pumpkin', name: 'PUMPKIN', how: 'Daily run 5 days in a row', progress: (s) => [s.streakBest, 5] },
+  { id: 'golden', name: 'GOLDEN NEST', how: 'Get every egg', progress: (s) => [eggsOwned(s), EGGS_TO_OWN] },
+];
+
+export function met(design, s) {
+  const [have, need] = design.progress(s);
+  return have >= need;
+}
+
+// eggPick for design i is DESIGN_EGG + i (below it: follow the world, a colour, or a world's shell)
+export const DESIGN_EGG = 100;

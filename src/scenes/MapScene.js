@@ -5,10 +5,12 @@ import { Save } from '../utils/SaveStore.js';
 import { label, panel, button, icon, scenery, tappable, GOLD, INK } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
-const AT = WORLDS.map((w, i) => ({ x: i % 2 ? 196 : 524, y: 1098 - i * 126 }));
+const AT = WORLDS.map((w, i) => ({ x: i % 2 ? 196 : 524, y: 1104 - i * 124 }));
 
 export default class MapScene extends ScreenScene {
   constructor() { super('Map'); }
+
+  painting() { return 'map'; }
 
   build(data) {
     this.openCard = undefined;
@@ -37,11 +39,14 @@ export default class MapScene extends ScreenScene {
       const open = Save.hasWorld(i);
       const node = this.add.container(AT[i].x, AT[i].y);
       (i < 4 ? low : high).add(node);
-      const ring = this.add.ellipse(0, -16, 212, 142, 0xe9b959).setStrokeStyle(6, 0x8a5a2b);
-      node.add(ring);
-      const view = this.have('bg_' + w.id) ? scenery(this, w.id, 196, 126) : null;
-      const pic = view ? this.add.image(0, -16, view) : this.add.ellipse(0, -16, 196, 126, w.stump);
+      const framed = this.have('kit_frame');
+      if (!framed) node.add(this.add.ellipse(0, -16, 212, 142, 0xe9b959).setStrokeStyle(6, 0x8a5a2b));
+      const [vw, vh] = framed ? [186, 138] : [196, 126];
+      const view = this.have('bg_' + w.id) ? scenery(this, w.id, vw, vh) : null;
+      const pic = view ? this.add.image(0, -16, view) : this.add.ellipse(0, -16, vw, vh, w.stump);
       node.add(pic);
+      // the middle of the frame's opening sits on the picture
+      if (framed) node.add(this.add.image(0, -16, 'kit_frame').setOrigin(0.5, 207 / 480).setScale(0.8));
       if (!open) {
         if (view) pic.setTint(0x78867c);
         node.add(this.add.image(0, -22, icon(this, 'lock')).setScale(0.7));
