@@ -19,7 +19,7 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - **Free life:** one automatic "SAVED!" per run on the first miss. Landing slightly off the rim ("lucky", +2) is rewarded too.
 - **Choice nests:** from nest 6, sometimes a second, harder, +3 nest is offered (tap closer to it / ←→ to target it).
 - **Nest types:** flower, bee, frozen (cosmetic/feel only, same hitbox).
-- **Biomes:** each stage the light shifts sunny → autumn → rain → night (visual; autumn/rain add extra gust chance once the ramp has begun).
+- **Worlds:** each stage the scenery changes sunny → autumn → rain → night (visual; autumn/rain add extra gust chance once the ramp has begun).
 - Best score persisted via the Playables cloud save (see *YouTube Playables compliance*).
 - **Game over feedback:** a fall that was within ~2.5 nest half-widths (≈30 ms of timing) of the target says "SO CLOSE!"; a run short of the record says how many points beat it ("N POINTS TO BEAT YOUR BEST"); the rewarded Second Chance is only offered from score 5 up.
 - Mercy rule: falling back into the nest you threw from doesn't end the run (combo resets).
@@ -29,17 +29,25 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - **Streak:** consecutive days with at least one finished daily run; shown on the menu ("PLAY TO KEEP IT" until done today).
 - **Egg colours:** cream, peach (best 15), mint (30), sky (50), lilac (80), rose (120). Tap the egg on the menu to cycle; the menu teases the next unlock. Tint only; a golden egg always shows gold.
 
-## Stages and difficulty (always fair)
-A run is a chain of stages of 8 landed nests (HUD: STAGE n + progress bar). Finishing one gives a banner, +5 points and the next biome, and its first throw always shows the new thing (never as a choice pair). Difficulty follows nests landed, not score, so combos don't distort it and the daily course is identical for everyone.
-| From | New | Detail |
-|---|---|---|
-| Stage 1 | the toss itself | still nests, no wind; golden eggs from nest 3, choice nests from nest 6 |
-| Stage 2 (nest 8) | moving nests | the aim solver predicts the nest, so a perfect throw always exists |
-| Stage 3 (nest 16) | the owl | patrols the gap on a readable sine; a hit ("BONK!") drops the egg, which can only fall back to its own nest |
-| Stage 4 (nest 24) | wind | telegraphed by leaves and the HUD arrow |
-| Stage 5 (nest 32) | crumbling nests | cracked look, holds 4 s once you land, shakes harder; never combined with an owl |
-Gaps widen over nests 8-48 (240-340 px up to 380-560 px); nests shrink to 65% over nests 30-70.
-A first-ever player's first two throws are eased toward the gold zone.
+## Worlds, stages and difficulty (always fair)
+A run is a chain of stages of 6 landed nests, and each stage is a world with its own sky, egg shell, nests, perch, particles, landing sound and creature (`utils/Worlds.js`). Order: Meadow, Waterfall, Desert, Ice Land, Volcano, Autumn, Storm, Night, then round again. The daily run starts at a different world each day. Difficulty follows nests landed, never the world or the score.
+| From | New |
+|---|---|
+| Stage 1 | the toss itself (golden eggs from nest 3, choice nests from nest 6) |
+| Stage 2 (nest 6) | moving nests |
+| Stage 3 (nest 12) | the world's creature |
+| Stage 4 (nest 18) | wind |
+| Stage 5 (nest 24) | crumbling nests (never together with a creature) |
+
+Creatures behave in three ways (`objects/Threat.js`): **flies across** (owl, vulture, crow, storm cloud, bat), **leaps from below** with a warning glow (fish, fire sprite), **drops from above** after shaking (icicle; only the falling one hurts). A hit drops the egg back to its own nest. Before nest 12 the creature only passes by in the background.
+
+## Eggs
+Entering a world flips the egg into that world's shell and unlocks it. Tapping the egg on the menu picks: Auto (follows the world), the cream egg in any colour earned, or any unlocked world egg. The golden egg has a gold glow. A journey strip of eggs on the menu and game-over panel shows the worlds reached; game over also says how far the next one was.
+
+## Screen shapes
+The play column is always 720x1280, so throws and difficulty are the same everywhere. The view grows around it (`utils/Layout.js`): sideways on wide screens (up to 32:9), upwards on tall ones (down to 9:32), and follows resizing and rotation without restarting. With room at the sides, two pillars frame the column and hold the perches (`objects/Backdrop.js`); from about 4:3 the score, goals and bird progress move into side panels, and the menu and game-over screen spread out. Painted wide skies (`bgw_<world>`) and pillars (`pillar_<world>`) are used when present.
+
+Keyboard: hold Space to charge, Left/Right pick a choice nest, Esc pauses, Enter resumes; arrows move between buttons with a visible ring; D daily run, E change egg. Hints say "click" or "tap" to match what is being used.
 
 ## Bird collection
 Nests landed across all runs hatch 12 birds (5, 15, 30, 50, 75, 105, 140, 180, 230, 290, 360, 450). Shown on the menu (silhouettes until hatched) and on the game-over panel ("NEXT BIRD IN n NESTS").
@@ -48,7 +56,7 @@ Nests landed across all runs hatch 12 birds (5, 15, 30, 50, 75, 105, 140, 180, 2
 Three goals a day, the same for everyone (seeded by the date): perfect tosses, nests, stage, score, combo, getting past the owl. Each finished goal adds 3 nests toward the next bird. Shown on the menu and the game-over panel; `utils/Goals.js`.
 
 ## Painted art (optional)
-`assets/manifest.json` lists the pictures that exist; `BootScene` loads them under the same texture keys as the drawn stand-ins, so any missing picture falls back to procedural art. Sources go in `art-src/`, `tools/make-art.py` converts them, prompts are in `CODEX-ART-PROMPT.md`.
+`assets/manifest.json` lists the pictures that exist; `BootScene` loads them under the same texture keys as the drawn stand-ins, so any missing picture falls back to procedural art. Sources go in `art-src/`, `tools/make-art.py` converts them, prompts are in `CODEX-ART-PROMPT.md` and `CODEX-WORLDS-PROMPT.md`. Pictures marked `lazy` load after the game is playable.
 
 ## Juice
 Egg squash/stretch, a gold trail while a perfect streak runs, nest bounce + recoil, feather/dust bursts, floating score popups, camera zoom pulse + micro-shake on perfect landings, ambient falling leaves, parallax painted canopy.
@@ -66,7 +74,7 @@ Phaser 3 · ES6 modules · Canvas · 720×1280 FIT-scaled · all textures genera
 - **SDK lifecycle:** `https://www.youtube.com/game_api/v1` loads first in `index.html`; `firstFrameReady()` fires at boot, `gameReady()` when the menu is interactive — or, for a brand-new player who skips the menu, when the first throw is playable (`src/utils/YTSdk.js` wraps `ytgame`, no-ops outside YouTube).
 - **Audio:** `isAudioEnabled()` checked at boot; `onAudioEnabledChange` hard-silences the WebAudio master gain + suspends the context instantly. No in-game mute button (per requirements).
 - **Pause:** `onPause` → in-game PAUSED overlay + `game.loop.sleep()` (deferred one frame, cancelled by an early `onResume`) + audio suspend; `onResume` → wake (the overlay stays until the player taps RESUME / Esc, with audio still silent). The SDK is the *only* pause signal: no Page Visibility / blur handling (`disableVisibilityChange`).
-- **Saves** (`src/utils/SaveStore.js`): `{v:2,best,daily:{d,b},streak:{l,n},skin,nests,goals:{d,p}}` (under 100 bytes, limit 3 MiB; v1 saves load unchanged) via `saveData` is the sole save mechanism inside Playables. `saveData` is never called before `loadData` has *succeeded*; boot waits at most 1.5 s for it and a late result is merged (max for scores, newer wins for daily/streak) into the live values, with retries on failure. Saves are debounced (1.5 s) on new bests and flushed on game over and on `onPause`. Any earlier save format (bare number, `{best}`, garbage) loads without error. `localStorage` is used only as a dev fallback outside YouTube.
+- **Saves** (`src/utils/SaveStore.js`): `{v:2,best,daily:{d,b},streak:{l,n},skin,nests,goals:{d,p},worlds,egg}` (under 100 bytes, limit 3 MiB; v1 saves load unchanged) via `saveData` is the sole save mechanism inside Playables. `saveData` is never called before `loadData` has *succeeded*; boot waits at most 1.5 s for it and a late result is merged (max for scores, newer wins for daily/streak) into the live values, with retries on failure. Saves are debounced (1.5 s) on new bests and flushed on game over and on `onPause`. Any earlier save format (bare number, `{best}`, garbage) loads without error. `localStorage` is used only as a dev fallback outside YouTube.
 - **Scores:** `sendScore` is sent only after a save is confirmed and always equals the saved best.
 - **Size:** code ≈ 60 KB; Baloo 2 font subset to Latin ≈ 70 KB (variable weight kept); Phaser ≈ 1.2 MB (the one file over the 512 KiB *SHOULD*, unavoidable without a custom Phaser build) → initial bundle ≈ 1.3 MB (limit 30 MB). All art/audio is procedural. Interactive well under 5 s.
 - **Closed ecosystem:** no analytics, no external links, no purchases. Baloo 2 font (`vendor/Baloo2.ttf`) and Phaser (`vendor/phaser.min.js`) are both vendored locally. The only external fetch is the required `https://www.youtube.com/game_api/v1` SDK script.
@@ -78,7 +86,7 @@ Phaser 3 · ES6 modules · Canvas · 720×1280 FIT-scaled · all textures genera
 src/
   main.js
   scenes/  BootScene · MenuScene · GameScene · UIScene
-  objects/ Egg · Nest · Owl
+  objects/ Egg · Nest · Threat · Backdrop
   managers/ AudioManager · DifficultyManager
   utils/   Constants · SaveStore · YTSdk · Button · Run
 ```

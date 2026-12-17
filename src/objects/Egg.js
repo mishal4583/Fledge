@@ -1,4 +1,7 @@
-// The egg is a character: face sprite rides on top with moods and blinking.
+// The egg is a character with moods and blinking. Each world gives it a new shell.
+const SUFFIX = { idle: '', blink: 'Blink', fly: 'Wow', scared: 'Scared', happy: 'Happy' };
+const FACES = { idle: 'faceIdle', blink: 'faceBlink', fly: 'faceWow', scared: 'faceScared', happy: 'faceHappy' };
+
 export default class Egg extends Phaser.GameObjects.Image {
   constructor(scene, x, y) {
     super(scene, x, y, 'egg');
@@ -6,6 +9,9 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.base = 1.2; // drawn a little larger than life: the egg is the character
     this.setDepth(6).setOrigin(0.5, 0.6).setScale(this.base);
     this.vx = 0; this.vy = 0; this.golden = false;
+    this.shell = 'egg'; this.shellHalo = null;
+    // a soft glow behind the egg: makes dark shells readable, and marks the golden egg
+    this.halo = scene.add.image(x, y, 'dot').setDepth(5.9).setScale(5.6).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.face = scene.add.image(x, y - 10, 'faceIdle').setDepth(6.5);
     // Painted eggs carry their own face: one picture per mood, and the drawn overlay stays hidden.
     this.painted = scene.textures.exists('eggWow');
@@ -14,19 +20,42 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.blinkT = 2 + Math.random() * 2;
     this.blinking = 0;
   }
-  // The chosen colour only tints the plain egg; a golden egg always shows its own gold.
+  setShell(prefix, halo) {
+    this.shell = this.scene.textures.exists(prefix) ? prefix : 'egg';
+    this.shellHalo = halo;
+    this.refresh();
+  }
+  // Flip over into a new shell (entering a world).
+  morph(prefix, halo) {
+    this.scene.tweens.add({
+      targets: this, scaleX: 0.05, duration: 130,
+      onComplete: () => {
+        this.setShell(prefix, halo);
+        this.scene.tweens.add({ targets: this, scaleX: this.base, duration: 220, ease: 'Back.easeOut', onComplete: () => this.setScale(this.base) });
+      },
+    });
+  }
+  // The chosen colour only tints the plain cream egg.
   applySkin(tint) {
     this.skinTint = tint;
-    if (this.painted && this.golden) this.setTint(0xffd060); // gold is a tint on the painted egg
-    else if (this.golden || tint === 0xffffff) this.clearTint();
-    else this.setTint(tint);
+    this.refresh();
   }
   setGolden(g) {
     this.golden = g;
-    if (this.painted) this.showMood(this.mood);
-    else this.setTexture(g ? 'eggGold' : 'egg');
-    this.applySkin(this.skinTint ?? 0xffffff);
+    this.refresh();
     if (g) this.scene.tweens.add({ targets: this, alpha: 0.7, yoyo: true, repeat: 3, duration: 110 });
+  }
+  refresh() {
+    this.showMood(this.mood);
+    const glow = this.golden ? 0xffd24a : this.shellHalo;
+    this.halo.setVisible(glow !== null);
+    if (glow !== null) {
+      // added light lifts a dark shell off a dark nest; gold is painted normally so it stays gold on a bright sky
+      this.halo.setTint(glow).setBlendMode(this.golden ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+        .setAlpha(this.golden ? 1 : 0.9);
+    }
+    const tint = this.shell === 'egg' && !this.golden ? this.skinTint ?? 0xffffff : 0xffffff;
+    if (tint === 0xffffff) this.clearTint(); else this.setTint(tint);
   }
   setMood(m) {
     if (this.mood === m) return;
@@ -35,10 +64,12 @@ export default class Egg extends Phaser.GameObjects.Image {
   }
   showMood(m) {
     if (this.painted) {
-      const art = { idle: 'egg', blink: 'eggBlink', fly: 'eggWow', scared: 'eggScared', happy: 'eggHappy' }[m] || 'egg';
-      this.setTexture(this.scene.textures.exists(art) ? art : 'egg');
+      const key = this.shell + SUFFIX[m];
+      const tex = this.scene.textures;
+      this.setTexture(tex.exists(key) ? key : tex.exists('egg' + SUFFIX[m]) ? 'egg' + SUFFIX[m] : 'egg');
     } else {
-      this.face.setTexture({ idle: 'faceIdle', blink: 'faceBlink', fly: 'faceWow', scared: 'faceScared', happy: 'faceHappy' }[m] || 'faceIdle');
+      this.setTexture(this.golden ? 'eggGold' : 'egg');
+      this.face.setTexture(FACES[m] || 'faceIdle');
     }
   }
   tick(dt) {
@@ -55,6 +86,7 @@ export default class Egg extends Phaser.GameObjects.Image {
         }
       }
     }
+    this.halo.setPosition(this.x, this.y - 4);
     const r = this.rotation;
     this.face.x = this.x + 10 * this.base * Math.sin(r);
     this.face.y = this.y - 10 * this.base * Math.cos(r);

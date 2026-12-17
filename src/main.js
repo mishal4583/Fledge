@@ -1,24 +1,33 @@
-import { GAME_W, GAME_H } from './utils/Constants.js';
+import { view, measure, followWindow, showsSides } from './utils/Layout.js';
+import { watchInput } from './utils/InputMode.js';
 import { YT } from './utils/YTSdk.js';
 import { Save } from './utils/SaveStore.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import GameScene from './scenes/GameScene.js';
 import UIScene from './scenes/UIScene.js';
+import LazyScene from './scenes/LazyScene.js';
 
+const parent = document.getElementById('game');
+measure(parent);
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: GAME_W,
-  height: GAME_H,
+  width: view.w,
+  height: view.h,
   backgroundColor: '#dfe8c8',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   fps: { target: 60, smoothStep: true },
   render: { powerPreference: 'high-performance', antialias: true },
   disableContextMenu: true,
   disableVisibilityChange: true, // pause/resume must come from ytgame.system only, not the browser Page Visibility API
-  scene: [BootScene, MenuScene, GameScene, UIScene],
+  scene: [BootScene, MenuScene, GameScene, UIScene, LazyScene],
 });
+
+followWindow(game, parent);
+watchInput(game);
+// wide pictures are only fetched once a screen is wide
+game.events.on('layout', () => { if (showsSides() && game.registry.get('lazyArt')) game.scene.run('Lazy'); });
 
 // Playables lifecycle: freeze ALL execution + audio on onPause, resume only on onResume.
 const audio = () => game.registry.get('audio');

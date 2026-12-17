@@ -1,7 +1,7 @@
 // Nests have personalities: normal, flower (petals + pollen), bee (orbiting bees),
 // frozen (frost tint + slippery wiggle). Textures are 176x136, rim at y=48 → sprites at y+20.
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1 } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null } = {}) {
     this.scene = scene;
     this.baseX = x; this.baseY = y;
     this.scaleVal = scale;
@@ -11,13 +11,6 @@ export default class Nest {
     this.front = scene.add.image(x, y + 20, 'nestFront').setDepth(7).setScale(scale);
     this.halfWidth = 72 * scale;
     this.extras = [];
-    // A branch from the nearer edge holds up a still nest (painted art only).
-    if (!moving && scene.textures.exists('branch')) {
-      const left = x < 360;
-      // 0.55 is the height of the wood inside the picture; it meets the underside of the bowl.
-      this.branch = scene.add.image(left ? -20 : 740, y + 20 + 33 * scale, 'branch').setDepth(4.5).setOrigin(left ? 0 : 1, 0.55).setFlipX(!left);
-      this.branch.setScale(((left ? x : 720 - x) + 60) / this.branch.width);
-    }
     if (type === 'flower') {
       this.petalOff = [[-52, -6, -0.7], [52, -6, 0.7], [-30, -20, -0.2], [30, -20, 0.2]];
       this.petalOff.forEach(([ox, oy, rot]) => {
@@ -28,25 +21,42 @@ export default class Nest {
     if (type === 'bee') {
       for (let i = 0; i < 2; i++) this.extras.push(scene.add.image(x, y, 'bee').setDepth(7.1).setScale(scale));
     }
-    if (type === 'frozen') {
-      this.back.setTint(0xbfe0ff);
-      this.front.setTint(0xcfe8ff);
-    }
     if (bonus > 1) {
       this.tag = scene.add.text(x, y - 60 * scale - 24, '+' + bonus, {
         fontFamily: '"Baloo 2", sans-serif', fontSize: '32px', fontStyle: '800', color: '#ffe9a8',
       }).setOrigin(0.5).setDepth(8).setStroke('#57703f', 6);
     }
+    this.setWorld(world);
+  }
+  // The world decides what the nest is made of and what holds it up.
+  setWorld(world) {
+    const tex = this.scene.textures;
+    this.art = world && world.art && tex.exists('nestBack_' + world.art) ? '_' + world.art : '';
+    this.skin();
+    const key = world && world.art && tex.exists('branch_' + world.art) ? 'branch_' + world.art : 'branch';
+    // A perch from the nearer edge holds up a still nest (painted art only).
+    if (this.moving || !tex.exists(key)) return;
+    const left = this.baseX < 360;
+    if (!this.branch) {
+      this.branch = this.scene.add.image(left ? -20 : 740, this.baseY + 20 + 29 * this.scaleVal, key)
+        .setDepth(4.5).setOrigin(left ? 0 : 1, 0.5).setFlipX(!left);
+    } else this.branch.setTexture(key);
+    this.branch.setScale(((left ? this.baseX : 720 - this.baseX) + 60) / this.branch.width);
+  }
+  // Textures and tint for the current world and state.
+  skin() {
+    const tex = this.scene.textures;
+    const dry = this.crumbly && tex.exists('nestBackDry' + this.art);
+    this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + this.art);
+    this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + this.art);
+    this.back.clearTint(); this.front.clearTint();
+    if (this.crumbly && !dry) { this.back.setTint(0xb9a08a); this.front.setTint(0xc9ac92); }
+    else if (this.type === 'frozen' && this.art !== '_ice') { this.back.setTint(0xbfe0ff); this.front.setTint(0xcfe8ff); }
   }
   // A crumbling nest looks dry and cracked, and shakes harder the closer it is to giving way.
   setCrumbly() {
     this.crumbly = true;
-    if (this.scene.textures.exists('nestBackDry')) {
-      this.back.setTexture('nestBackDry'); this.front.setTexture('nestFrontDry');
-    } else {
-      this.back.setTint(0xb9a08a);
-      this.front.setTint(0xc9ac92);
-    }
+    this.skin();
   }
   wobble(k, t) {
     const a = Math.sin(t * 40) * 0.09 * k * k;
@@ -55,8 +65,8 @@ export default class Nest {
   crumble() { this.back.setAlpha(0.3); this.front.setAlpha(0.3); }
   restore() { // after a rescue the nest holds (no second collapse)
     this.crumbly = false;
-    this.back.setTexture('nestBack'); this.front.setTexture('nestFront');
-    [this.back, this.front].forEach((s) => { s.setAlpha(1).clearTint(); s.rotation = 0; });
+    this.skin();
+    [this.back, this.front].forEach((o) => { o.setAlpha(1); o.rotation = 0; });
   }
   xAt(t) { return this.baseX + (this.moving ? Math.sin(t * this.moving.speed + this.moving.phase) * this.moving.amp : 0); }
   get x() { return this.back.x; }

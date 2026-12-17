@@ -1,6 +1,13 @@
 // All audio is synthesized with WebAudio — zero asset bytes, gentle forest mood.
 export default class AudioManager {
   constructor() { this.ctx = null; this.enabled = true; this.paused = false; this._chirpTimer = null; }
+  // Each world has its own landing sound and background hush.
+  setWorld(sound) {
+    this.sound = sound;
+    if (!this.ctx || !this.hushF) return;
+    this.hushF.frequency.setTargetAtTime(sound.cutoff, this.t, 0.6);
+    this.hushG.gain.setTargetAtTime(sound.gain, this.t, 0.6);
+  }
   // Sound may only be produced while the context exists, YouTube audio is on, and the game is not paused.
   get live() { return !!this.ctx && this.enabled && !this.paused; }
   // YouTube mute / device audio setting: when disabled, output is hard-silenced.
@@ -76,10 +83,11 @@ export default class AudioManager {
   whoosh() { this.noise({ dur: 0.28, vol: 0.07, from: 500, to: 2200 }); }
   // Every landing sings a random solfege note — chains become little melodies.
   land() {
-    this.noise({ dur: 0.1, vol: 0.08, from: 300, to: 150 });
+    const w = this.sound || { from: 300, to: 150, wave: 'triangle', pitch: 1 };
+    this.noise({ dur: 0.12, vol: 0.08, from: w.from, to: w.to });
     const notes = [523.25, 587.33, 659.25, 698.46, 783.99, 880];
     const f = notes[(Math.random() * notes.length) | 0] * (0.99 + Math.random() * 0.02);
-    this.tone({ freq: f, dur: 0.16, type: 'triangle', vol: 0.12 });
+    this.tone({ freq: f * w.pitch, dur: 0.16, type: w.wave, vol: 0.12 });
   }
   milestone(streak) {
     const root = 523.25 * Math.pow(1.0595, Math.min(streak, 5));
@@ -96,6 +104,7 @@ export default class AudioManager {
     this.noise({ dur: 0.3, vol: 0.05, from: 900, to: 200, delay: 0.05 });
   }
   chirp() {
+    if (this.sound && !this.sound.chirps) return; // no birdsong on the volcano
     const b = 1400 + Math.random() * 800;
     this.tone({ freq: b, end: b * 1.6, dur: 0.07, vol: 0.045 });
     this.tone({ freq: b * 1.2, end: b * 0.9, dur: 0.09, vol: 0.035, delay: 0.11 });
@@ -115,8 +124,9 @@ export default class AudioManager {
     const src = this.ctx.createBufferSource();
     src.buffer = buf; src.loop = true;
     const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 420;
-    const g = this.ctx.createGain(); g.gain.value = 0.018;
+    f.type = 'lowpass'; f.frequency.value = this.sound ? this.sound.cutoff : 420;
+    const g = this.ctx.createGain(); g.gain.value = this.sound ? this.sound.gain : 0.018;
+    this.hushF = f; this.hushG = g;
     src.connect(f).connect(g).connect(this.master); src.start();
     this.scheduleChirp();
   }

@@ -1,18 +1,15 @@
-import { GAME_W, GAME_H, GRAVITY, FONT, PAUSE_BTN, SKINS, BIRDS, STAGE_NESTS, STAGE_BONUS, mulberry32 } from '../utils/Constants.js';
+import { GAME_W, GAME_H, GRAVITY, FONT, SKINS, BIRDS, STAGE_NESTS, STAGE_BONUS, mulberry32 } from '../utils/Constants.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
-import Owl from '../objects/Owl.js';
+import Threat from '../objects/Threat.js';
+import { WORLDS, worldIndexAt, dailyStartWorld } from '../utils/Worlds.js';
+import Backdrop from '../objects/Backdrop.js';
+import { view, pauseSpot, hudInset, onLayout } from '../utils/Layout.js';
+import { words, onInputMode } from '../utils/InputMode.js';
 
-// Evolving biomes: colors shift smoothly every 20 points.
-const BIOMES = [
-  { key: 'sunny', overlay: 0xffffff, oa: 0, f1: 0xffffff, f2: 0xffffff, leaf: 0xffffff, sunA: 1, rain: false, fireflies: false, windy: 0 },
-  { key: 'autumn', overlay: 0xffb45e, oa: 0.1, f1: 0xe8b878, f2: 0xf4d0a0, leaf: 0xe89850, sunA: 1, rain: false, fireflies: false, windy: 0.12 },
-  { key: 'rain', overlay: 0x6a8698, oa: 0.18, f1: 0x9cb4a4, f2: 0xaec4b4, leaf: 0xa8c090, sunA: 0.25, rain: true, fireflies: false, windy: 0.18 },
-  { key: 'night', overlay: 0x2c3c60, oa: 0.3, f1: 0x7890b8, f2: 0x8aa0c4, leaf: 0x88a0b8, sunA: 0.35, rain: false, fireflies: true, windy: 0 },
-];
 // Throw model. The aim solver puts the egg in the nest centre at power POWER_CENTER; power then scales
 // launch speed by kOf(p). These numbers were tuned with a physics sim of the throw (see GDD): the
 // perfect-landing window is centred on POWER_CENTER and ~40–100 ms wide, the whole-landing window
@@ -24,7 +21,8 @@ const kOf = (p) => 0.78 + 0.44 * p;
 const AIM_DROP = 24; // aim this far above the nest's base line: where the landing test actually fires
 const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed in it
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
-const STAGE_NEWS = [null, null, 'Some nests move now', 'Wait for the owl to pass!', 'The wind picks up', 'Cracked nests crumble. Be quick!'];
+// What each new stage adds (stage 3 announces the world's own creature).
+const STAGE_NEWS = [null, null, 'Some nests move now', null, 'The wind picks up', 'Cracked nests crumble. Be quick!'];
 const COMBO_WORDS = [
   ['NICE!', '#ffffff'], ['GREAT!', '#ffefc0'], ['AMAZING!', '#ffe08a'],
   ['PERFECT!', '#ffd76a'], ['LEGENDARY!', '#ffb95e'],
@@ -42,7 +40,13 @@ export default class GameScene extends Phaser.Scene {
     // so the course is the same for everyone that day no matter which choices a player made earlier.
     this.seedBase = this.daily ? (dayNumber() * 7919 + 12345) | 0 : 0;
     this.throwIdx = 0;
-    this.landed = 0; this.owl = null; this.crumbleT = null; this.noLand = null;
+    this.landed = 0; this.threat = null; this.crumbleT = null; this.noLand = null;
+    // Endless runs set out from the meadow; the daily run starts somewhere else each day.
+    this.startWorld = this.daily ? dailyStartWorld(dayNumber()) : 0;
+    this.worldIdx = this.startWorld;
+    this.world = WORLDS[this.worldIdx];
+    this.registry.set('world', this.worldIdx);
+    this.audio.setWorld(this.world.sound);
     this.assist = !this.daily && Save.isNew;
     this.registry.set('landed', 0);
     this.throws = 0;
@@ -63,10 +67,10 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('lives', 1); // one free extra life per run
     this.inputLockUntil = this.time.now + 350;
 
-    // Painted backgrounds (one per biome) replace the drawn sky when they exist.
-    this.paintedBg = this.textures.exists('bg0');
-    this.bg = this.add.image(GAME_W / 2, GAME_H / 2, this.paintedBg ? 'bg0' : 'sky').setScrollFactor(0).setDepth(0);
-    this.bgNext = this.add.image(GAME_W / 2, GAME_H / 2, this.paintedBg ? 'bg0' : 'sky').setScrollFactor(0).setDepth(0.5).setAlpha(0);
+    // Painted skies (one per world) replace the drawn sky when they exist.
+    this.paintedBg = this.textures.exists('bg_meadow');
+    this.backdrop = new Backdrop(this);
+    this.backdrop.setWorld(this.world);
     this.sun = this.add.image(150, 180, 'sun').setScrollFactor(0).setDepth(1).setScale(1.4);
     this.fol2 = this.add.tileSprite(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 'foliage2').setScrollFactor(0).setDepth(1);
     this.fol1 = this.add.tileSprite(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 'foliage1').setScrollFactor(0).setDepth(2);
@@ -79,6 +83,7 @@ export default class GameScene extends Phaser.Scene {
     this.targetNest = this.spawnNext();
     this.egg = new Egg(this, this.current.x, this.current.y - 16);
     this.egg.applySkin(SKINS[Save.skin].tint);
+    this.egg.setShell(...this.eggShell());
     this.state = 'idle';
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
@@ -88,16 +93,20 @@ export default class GameScene extends Phaser.Scene {
     this.makeCoach();
     // gold trail behind the egg while a perfect streak is running
     this.trail = this.add.particles(0, 0, 'dot', {
-      follow: this.egg, lifespan: 320, frequency: 22, scale: { start: 1.1, end: 0 }, alpha: { start: 0.8, end: 0 }, tint: 0xffc45e, emitting: false,
+      follow: this.egg, lifespan: 320, frequency: 22, scale: { start: 1.1, end: 0 }, alpha: { start: 0.8, end: 0 }, emitting: false,
     }).setDepth(5.5);
-    this.makeLeaves();
+    this.leaves = [];
     this.makeWeather();
-    this.biomeIndex = 0;
-    this.biomeCur = { ...BIOMES[0] };
-    this.biomeTween = null;
+    this.cameoT = 5;
+    this.lookCur = { ...this.world.look };
+    this.lookTween = null;
+    this.dressWorld(false);
+    onLayout(this, () => this.relayout());
+    onInputMode(this, () => { this._coachMsg = null; });
 
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointerup', this.onUp, this);
+    this.input.on('pointerupoutside', this.onUp, this); // let go beside or outside the game
     // Desktop keyboard: SPACE charges/throws, arrows pick between choice nests.
     this.input.keyboard.on('keydown-SPACE', this.onKeySpace, this);
     this.input.keyboard.on('keyup-SPACE', this.onUp, this);
@@ -106,21 +115,38 @@ export default class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.input.off('pointerdown', this.onDown, this);
       this.input.off('pointerup', this.onUp, this);
+      this.input.off('pointerupoutside', this.onUp, this);
       this.input.keyboard.removeAllListeners();
     });
   }
 
+  // The screen changed shape: the play column stays put, everything around it is fitted again.
+  // Nothing in the run is touched.
+  relayout() {
+    const { w, h, ox } = view;
+    this.cameras.main.scrollX = -ox;
+    this.camY = this.desiredScroll();
+    this.cameras.main.scrollY = this.camY;
+    this.backdrop.layout();
+    this.backdrop.scroll(this.camY);
+    [this.fol2, this.fol1].forEach((f) => f.setPosition(w / 2, h / 2).setSize(w, h));
+    this.overlay.setPosition(w / 2, h / 2).setSize(w * 1.2, h * 1.2);
+    this.coachTxt.y = h - 240;
+    this.makeWeather();
+    this.makeAmbient();
+  }
+
   spawnNest(x, y, opts) {
-    const n = new Nest(this, x, y, opts);
+    const n = new Nest(this, x, y, { ...opts, world: this.world });
     this.nests.push(n);
     return n;
   }
 
   pickType(rnd) {
-    const r = rnd(), s = this.score;
-    if (s >= 4 && r < 0.15) return 'flower';
-    if (s >= 4 && r < 0.27) return 'bee';
-    if (s >= 12 && r < 0.37) return 'frozen';
+    const r = rnd(), s = this.score, [flower, bee, slippery] = this.world.types;
+    if (s >= 4 && r < flower) return 'flower';
+    if (s >= 4 && r < bee) return 'bee';
+    if (s >= 4 && r < slippery) return 'frozen';
     return 'normal';
   }
 
@@ -147,17 +173,17 @@ export default class GameScene extends Phaser.Scene {
       this.choiceNests = [main, hard];
     }
 
-    // Biome gusts only join in once the easy plateau is over (the GDD promises no wind before then).
-    const windy = n === STAGE_NESTS * 3 ? 1 : p.windChance + (this.diff.ramping ? BIOMES[this.biomeIndex || 0].windy : 0);
+    // A windy world's gusts only join in once wind has been introduced.
+    const windy = n === STAGE_NESTS * 3 ? 1 : p.windChance + (this.diff.ramping ? this.world.windy : 0);
     this.wind = rnd() < windy ? between(60, p.windMax) * (rnd() < 0.5 ? -1 : 1) : 0;
     this.registry.set('wind', this.wind);
     this.nextGolden = rnd() < p.goldenChance;
 
-    // Hazards. Never an owl while the nest you are sitting in is crumbling: that would not be fair.
-    const crumbleRoll = rnd(), owlRoll = rnd(), owlPhase = rnd() * Math.PI * 2;
+    // Hazards. Never a creature while the nest you are sitting in is crumbling: that would not be fair.
+    const crumbleRoll = rnd(), threatRoll = rnd(), threatPhase = rnd() * Math.PI * 2;
     if (!this.choiceNests && (crumbleRoll < p.crumbleChance || n === STAGE_NESTS * 4)) main.setCrumbly();
-    if (!this.choiceNests && !this.current.crumbly && (owlRoll < p.owlChance || n === STAGE_NESTS * 2)) {
-      this.owl = new Owl(this, (this.current.baseY + y) / 2 - 10, 1.5 + Math.min(0.8, n * 0.012), owlPhase);
+    if (!this.choiceNests && !this.current.crumbly && (threatRoll < p.threatChance || n === STAGE_NESTS * 2)) {
+      this.threat = new Threat(this, this.world.threat, this.current, main, 1.5 + Math.min(0.8, n * 0.012), threatPhase, this.clock);
     }
     return main;
   }
@@ -165,10 +191,11 @@ export default class GameScene extends Phaser.Scene {
   onDown(pointer) {
     this.audio.init();
     // The pause button owns exactly its own rectangle; every other press charges.
-    if (Math.abs(pointer.x - PAUSE_BTN.x) <= PAUSE_BTN.size / 2 && Math.abs(pointer.y - PAUSE_BTN.y) <= PAUSE_BTN.size / 2) return;
+    const btn = pauseSpot(), px = pointer.x - view.ox; // px: in the play column's coordinates
+    if (Math.abs(px - btn.x) <= btn.size / 2 && Math.abs(pointer.y - hudInset() - btn.y) <= btn.size / 2) return;
     if (this.choiceNests && this.state === 'idle') {
       const [a, b] = this.choiceNests;
-      this.targetNest = Math.abs(pointer.x - a.x) < Math.abs(pointer.x - b.x) ? a : b;
+      this.targetNest = Math.abs(px - a.x) < Math.abs(px - b.x) ? a : b;
     }
     this.beginCharge();
   }
@@ -204,6 +231,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onUp() {
+    this.audio.init(); // phones only let sound start once a finger lifts
     // Guards independently of update() stopping: a queued pointerup/keyup must not
     // be able to launch() if it's delivered while paused or right as resume catches up.
     if (this.registry.get('state') !== 'playing') return;
@@ -246,7 +274,7 @@ export default class GameScene extends Phaser.Scene {
     this.clock += dt;
     const t = this.clock;
     this.nests.forEach((n) => n.update(t));
-    if (this.owl) this.owl.update(t);
+    if (this.threat) this.threat.update(t);
     this.updateCrumble(dt, t);
 
     if (this.state === 'idle' || this.state === 'charging') {
@@ -268,7 +296,7 @@ export default class GameScene extends Phaser.Scene {
         const h = Math.min(0.008, rem);
         rem -= h;
         this.egg.step(h, this.wind, GRAVITY);
-        if (this.owl && !this.noLand && this.owl.hits(this.egg.x, this.egg.y)) this.bonk();
+        if (this.threat && !this.noLand && this.threat.hits(this.egg.x, this.egg.y)) this.bonk();
         this.checkLanding();
         if (this.state === 'flying' && !this.crossed && this.egg.vy > 0 && this.egg.y > this.targetNest.baseY) {
           this.crossed = true; // first time on the way down below the target's rim: how far off was it?
@@ -277,7 +305,7 @@ export default class GameScene extends Phaser.Scene {
       }
       if (this.state === 'flying') {
         this.egg.setMood(this.egg.vy > 0 && this.egg.y > this.targetNest.baseY + 50 ? 'scared' : 'fly');
-        if (this.egg.y > this.camY + GAME_H + 120) this.gameOver();
+        if (this.egg.y > this.camY + view.h + 120) this.gameOver();
       }
     }
     this.egg.tick(dt);
@@ -288,14 +316,17 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.scrollY = this.camY;
     this.fol1.tilePositionY = this.camY * 0.45;
     this.fol2.tilePositionY = this.camY * 0.22;
+    this.backdrop.scroll(this.camY);
     this.updateAmbient(dt, t);
+    this.updateCameo(dt);
+    this.backdrop.sync();
   }
 
   desiredScroll() {
     let focus = (this.current.baseY + this.targetNest.baseY) / 2;
     if (this.state === 'charging') focus -= 46 * this.power; // anticipation
     if (this.state === 'flying') focus = Math.min(focus, this.egg.y + 200);
-    return focus - GAME_H * 0.52;
+    return focus - (view.h - GAME_H * 0.48); // a taller screen shows more sky above
   }
 
   drawMeter() {
@@ -373,8 +404,8 @@ export default class GameScene extends Phaser.Scene {
     if (perfect) this.streak++; else this.streak = 0;
     const comboMult = Math.min(5, 1 + this.streak);
     this.trail.stop();
-    const passedOwl = !!this.owl;
-    if (this.owl) { this.owl.leave(); this.owl = null; }
+    const dodged = !!this.threat;
+    if (this.threat) { this.threat.leave(); this.threat = null; }
     this.landed++;
     const newStage = this.landed % STAGE_NESTS === 0;
     const hatched = Save.addNest();
@@ -384,7 +415,7 @@ export default class GameScene extends Phaser.Scene {
     this.goalSlot = 0; // several goals can finish on one landing; each gets its own lines
     this.goal('nests', 1, n);
     if (perfect) { this.goal('perfect', 1, n); this.goal('combo', comboMult, n); }
-    if (passedOwl) this.goal('owl', 1, n);
+    if (dodged) this.goal('owl', 1, n);
     this.goal('score', this.score, n);
     this.goal('stage', Math.floor(this.landed / STAGE_NESTS) + 1, n);
     this.registry.set('score', this.score);
@@ -437,12 +468,12 @@ export default class GameScene extends Phaser.Scene {
       this.choiceNests = null;
     }
     this.current = n;
-    if (n.crumbly) this.crumbleT = CRUMBLE_SEC;
     this.diff.set(this.landed);
     this.cleanupNests();
+    if (newStage) this.enterWorld(); // before the next nest is made, so it belongs to the new world
+    if (n.crumbly) this.crumbleT = CRUMBLE_SEC;
     this.targetNest = this.spawnNext();
     this.egg.setGolden(this.nextGolden);
-    this.checkBiome();
     if (newStage) this.stageBanner(this.landed / STAGE_NESTS + 1);
     if (hatched >= 0) this.hatch(hatched, n);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
@@ -459,18 +490,18 @@ export default class GameScene extends Phaser.Scene {
   }
 
   stageBanner(stage) {
-    this.banner(330, 'STAGE ' + stage, '#ffe08a', 76);
-    const news = STAGE_NEWS[stage];
+    this.banner(330, this.world.name, '#ffe08a', 76);
+    const news = STAGE_NEWS[stage] || (stage >= 3 ? this.world.threat.hint : '');
     if (news) this.banner(410, news, '#ffffff', 34);
     this.audio.milestone(5);
     this.cameras.main.flash(160, 255, 236, 170);
   }
 
   banner(y, text, color, size) {
-    const t = this.add.text(GAME_W / 2, y, text, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
-      .setOrigin(0.5).setScrollFactor(0).setDepth(40).setStroke('#57703f', 8).setScale(0.4);
+    const t = this.add.text(GAME_W / 2, y + hudInset(), text, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
+      .setOrigin(0.5).setScrollFactor(1, 0).setDepth(40).setStroke('#57703f', 8).setScale(0.4);
     this.tweens.add({ targets: t, scale: 1, duration: 240, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, y: y - 40, delay: 1500, duration: 450, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, y: '-=40', delay: 1500, duration: 450, onComplete: () => t.destroy() });
   }
 
   // A new bird for the collection pops out of the nest just landed in.
@@ -484,7 +515,7 @@ export default class GameScene extends Phaser.Scene {
     this.audio.golden();
   }
 
-  // The owl knocked the egg out of the air: it can no longer reach the next nest.
+  // A creature knocked the egg out of the air: it can no longer reach the next nest.
   bonk() {
     this.noLand = 'target';
     this.crossed = true; this.missRatio = null; // a bonk is not a near miss
@@ -518,14 +549,15 @@ export default class GameScene extends Phaser.Scene {
   }
 
   burst(x, y, perfect, tint) {
+    const b = this.world.burst;
     const dust = this.add.particles(x, y, 'dot', {
       speed: { min: 60, max: 200 }, angle: { min: 200, max: 340 },
-      scale: { start: 0.7, end: 0 }, lifespan: 500, emitting: false, tint,
+      scale: { start: 0.7, end: 0 }, lifespan: 500, emitting: false, tint: tint === 0xffffff ? b.dust : tint,
     }).setDepth(8);
     dust.explode(perfect ? 16 : 9);
-    const fe = this.add.particles(x, y - 10, 'feather', {
+    const fe = this.add.particles(x, y - 10, b.tex, {
       speed: { min: 40, max: 140 }, angle: { min: 180, max: 360 },
-      scale: { start: 0.9, end: 0.4 }, alpha: { start: 1, end: 0 },
+      scale: { start: 0.9, end: 0.4 }, alpha: { start: 1, end: 0 }, tint: b.tint,
       rotate: { min: -180, max: 180 }, lifespan: 900, gravityY: 60, emitting: false,
     }).setDepth(8);
     fe.explode(perfect ? 8 : 5);
@@ -581,17 +613,17 @@ export default class GameScene extends Phaser.Scene {
 
   makeCoach() {
     const style = { fontFamily: FONT, fontSize: '40px', fontStyle: '800', color: '#ffffff', align: 'center' };
-    this.coachTxt = this.add.text(GAME_W / 2, 1040, '', style).setOrigin(0.5).setScrollFactor(0).setDepth(40)
+    this.coachTxt = this.add.text(GAME_W / 2, view.h - 240, '', style).setOrigin(0.5).setScrollFactor(1, 0).setDepth(40)
       .setStroke('#57703f', 8).setVisible(false);
     this.tweens.add({ targets: this.coachTxt, scale: 1.06, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // A brand-new player skipped the menu, so the name shows once, over the first throw, then fades.
     if (Save.isNew && !this.registry.get('titleShown')) {
       this.registry.set('titleShown', true);
       const t = this.textures.exists('logo')
-        ? this.add.image(GAME_W / 2, 330, 'logo')
-        : this.add.text(GAME_W / 2, 330, 'FLEDGE', { fontFamily: FONT, fontSize: '112px', fontStyle: '800', color: '#fffdf2' })
+        ? this.add.image(GAME_W / 2, 330 + hudInset(), 'logo')
+        : this.add.text(GAME_W / 2, 330 + hudInset(), 'FLEDGE', { fontFamily: FONT, fontSize: '112px', fontStyle: '800', color: '#fffdf2' })
           .setOrigin(0.5).setStroke('#5d7a43', 14);
-      t.setScrollFactor(0).setDepth(40);
+      t.setScrollFactor(1, 0).setDepth(40);
       this.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 700, onComplete: () => t.destroy() });
     }
   }
@@ -600,7 +632,7 @@ export default class GameScene extends Phaser.Scene {
     let msg = '';
     if (this.coach && this.throws < 3) {
       if (this.state === 'charging') msg = 'RELEASE when the ring\nglows gold!';
-      else if (this.state === 'idle') msg = this.throws === 0 ? 'HOLD anywhere to charge' : 'HOLD again';
+      else if (this.state === 'idle') msg = this.throws === 0 ? words('HOLD anywhere to charge', 'HOLD click or SPACE\nto charge') : 'HOLD again';
     }
     if (msg !== this._coachMsg) {
       this._coachMsg = msg;
@@ -608,17 +640,42 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  // ---- biomes & ambience ----
+  // ---- worlds & ambience ----
 
-  checkBiome() {
-    const i = Math.floor(this.landed / STAGE_NESTS) % BIOMES.length; // one biome per stage
-    if (i === this.biomeIndex) return;
-    this.biomeIndex = i;
-    const to = BIOMES[i];
-    // Blend from wherever the previous blend currently is (biomeCur is updated live), so two biome
-    // changes in quick succession (big combo jumps) never snap back to a stale colour.
-    if (this.biomeTween) this.biomeTween.stop();
-    const from = { ...this.biomeCur };
+  // Which shell the egg wears here: [texture prefix, glow colour].
+  eggShell() {
+    const pick = Save.eggPick;
+    const w = pick === 0 ? this.world : WORLDS[Math.max(0, pick - 1)];
+    return [w.egg, w.halo];
+  }
+
+  enterWorld() {
+    Save.reachWorld(this.worldIdx); // the one just crossed: a daily run can start away from the meadow
+    this.worldIdx = worldIndexAt(this.startWorld, this.landed / STAGE_NESTS);
+    this.world = WORLDS[this.worldIdx];
+    this.registry.set('world', this.worldIdx);
+    Save.reachWorld(this.worldIdx);
+    this.audio.setWorld(this.world.sound);
+    this.nests.forEach((n) => n.setWorld(this.world));
+    this.dressWorld(true);
+    this.time.delayedCall(260, () => {
+      const [shell, halo] = this.eggShell();
+      if (Save.eggPick === 0) this.egg.morph(shell, halo);
+      this.burst(this.egg.x, this.egg.y, true, this.world.burst.dust);
+    });
+  }
+
+  // Sky, weather, particles and trail for the current world.
+  dressWorld(fade) {
+    const w = this.world;
+    if (fade) this.backdrop.setWorld(w, true);
+    if (w.rain) this.rain.start(); else this.rain.stop();
+    this.fireflies.forEach((f) => f.setVisible(!!w.fireflies));
+    this.trail.setParticleTint(w.trail);
+    this.makeAmbient();
+
+    if (this.lookTween) this.lookTween.stop();
+    const from = { ...this.lookCur }, to = w.look;
     const lerpC = (a, b, t) => {
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(
         Phaser.Display.Color.IntegerToColor(a), Phaser.Display.Color.IntegerToColor(b), 100, t * 100);
@@ -629,43 +686,54 @@ export default class GameScene extends Phaser.Scene {
       this.fol1.setTint(cur.f1);
       this.fol2.setTint(cur.f2);
       this.sun.setAlpha(cur.sunA);
-      this.leaves.forEach((l) => l.setTint(cur.leaf));
     };
-    if (this.paintedBg && this.textures.exists('bg' + i)) {
-      this.tweens.killTweensOf(this.bgNext);
-      if (this.bgNext.alpha > 0) this.bg.setTexture(this.bgNext.texture.key); // finish an unfinished fade
-      this.bgNext.setTexture('bg' + i).setAlpha(0);
-      this.tweens.add({ targets: this.bgNext, alpha: 1, duration: 1400, onComplete: () => { this.bg.setTexture('bg' + i); this.bgNext.setAlpha(0); } });
-    }
-    if (to.rain) this.rain.start(); else this.rain.stop();
-    this.fireflies.forEach((f) => f.setVisible(to.fireflies));
+    if (!fade) { this.lookCur = { ...to }; apply(this.lookCur); return; }
     const o = { t: 0 };
-    this.biomeTween = this.tweens.add({
+    this.lookTween = this.tweens.add({
       targets: o, t: 1, duration: 1400, ease: 'Sine.easeInOut',
       onUpdate: () => {
         const t = o.t;
-        Object.assign(this.biomeCur, {
+        Object.assign(this.lookCur, {
           overlay: lerpC(from.overlay, to.overlay, t), oa: from.oa + (to.oa - from.oa) * t,
-          f1: lerpC(from.f1, to.f1, t), f2: lerpC(from.f2, to.f2, t),
-          leaf: lerpC(from.leaf, to.leaf, t), sunA: from.sunA + (to.sunA - from.sunA) * t,
+          f1: lerpC(from.f1, to.f1, t), f2: lerpC(from.f2, to.f2, t), sunA: from.sunA + (to.sunA - from.sunA) * t,
         });
-        apply(this.biomeCur);
+        apply(this.lookCur);
       },
-      onComplete: () => { this.biomeCur = { ...to }; apply(this.biomeCur); this.biomeTween = null; },
+      onComplete: () => { this.lookCur = { ...to }; apply(this.lookCur); this.lookTween = null; },
     });
   }
 
+  // Drifting leaves, spray, sand, snow or embers, depending on the world.
+  makeAmbient() {
+    this.leaves.forEach((s) => s.destroy());
+    const a = this.world.ambient, F = Phaser.Math.FloatBetween;
+    this.leaves = [];
+    const count = Math.round(a.count * Math.min(3, (view.w * view.h) / (GAME_W * GAME_H)));
+    for (let i = 0; i < count; i++) {
+      const s = this.add.image(Math.random() * view.w, Math.random() * view.h, a.tex)
+        .setScrollFactor(0).setDepth(15).setAlpha(a.alpha).setScale(F(a.scale[0], a.scale[1]))
+        .setTint(a.tints[i % a.tints.length]);
+      s.vx = F(a.vx[0], a.vx[1]);
+      s.vy = F(a.vy[0], a.vy[1]);
+      s.spin = F(-a.spin, a.spin);
+      s.sway = Math.random() * Math.PI * 2;
+      this.leaves.push(s);
+    }
+  }
+
   makeWeather() {
+    if (this.rain) this.rain.destroy();
     this.rain = this.add.particles(0, 0, 'drop', {
-      x: { min: 0, max: GAME_W }, y: -20,
-      lifespan: 1400, speedY: { min: 720, max: 900 }, speedX: { min: -70, max: -30 },
-      alpha: 0.55, quantity: 2, frequency: 30,
+      x: { min: 0, max: view.w + 80 }, y: -20,
+      lifespan: (1400 * view.h) / GAME_H, speedY: { min: 720, max: 900 }, speedX: { min: -70, max: -30 },
+      alpha: 0.55, quantity: 2, frequency: (30 * GAME_W) / view.w,
     }).setScrollFactor(0).setDepth(15);
-    this.rain.stop();
+    if (!this.world.rain) this.rain.stop();
+    (this.fireflies || []).forEach((f) => f.destroy());
     this.fireflies = [];
-    for (let i = 0; i < 9; i++) {
-      const f = this.add.image(Math.random() * GAME_W, 300 + Math.random() * 900, 'dot')
-        .setScrollFactor(0).setDepth(15).setScale(0.45).setTint(0xffe9a0).setVisible(false);
+    for (let i = 0; i < Math.round(9 * Math.min(3, view.w / GAME_W)); i++) {
+      const f = this.add.image(Math.random() * view.w, 300 + Math.random() * (view.h - 380), 'dot')
+        .setScrollFactor(0).setDepth(15).setScale(0.45).setTint(0xffe9a0).setVisible(!!this.world.fireflies);
       f.ph = Math.random() * Math.PI * 2;
       f.vx = Phaser.Math.FloatBetween(-14, 14);
       f.vy = Phaser.Math.FloatBetween(-10, 10);
@@ -673,36 +741,40 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  makeLeaves() {
-    this.leaves = [];
-    for (let i = 0; i < 12; i++) {
-      const s = this.add.image(Math.random() * GAME_W, Math.random() * GAME_H, 'leaf')
-        .setScrollFactor(0).setDepth(15).setAlpha(0.8).setScale(0.6 + Math.random() * 0.7);
-      s.vx = Phaser.Math.FloatBetween(-20, 20);
-      s.vy = Phaser.Math.FloatBetween(25, 60);
-      s.spin = Phaser.Math.FloatBetween(-90, 90);
-      s.sway = Math.random() * Math.PI * 2;
-      this.leaves.push(s);
-    }
+  // Before creatures can hurt, the world's own one passes by far behind, as a preview of what is coming.
+  updateCameo(dt) {
+    const d = this.world.threat;
+    if (this.landed >= STAGE_NESTS * 2 || this.worldIdx === 0 || d.kind === 'drop' || !this.textures.exists(d.key)) return;
+    this.cameoT -= dt;
+    if (this.cameoT > 0) return;
+    this.cameoT = 9;
+    const left = Math.random() < 0.5;
+    const x0 = left ? -80 : view.w + 80, x1 = left ? view.w + 80 : -80;
+    const y = d.kind === 'leap' ? view.h + 60 : 240 + Math.random() * 120;
+    const c = this.add.image(d.kind === 'leap' ? view.ox + 120 + Math.random() * 480 : x0, y, d.key)
+      .setScrollFactor(0).setDepth(3).setScale(0.5).setAlpha(0.8).setFlipX(!left);
+    if (d.kind === 'leap') this.tweens.add({ targets: c, y: view.h - 260, duration: 800, yoyo: true, ease: 'Quad.easeOut', onComplete: () => c.destroy() });
+    else this.tweens.add({ targets: c, x: x1, duration: 4200, onComplete: () => c.destroy() });
   }
 
   updateAmbient(dt, t) {
     for (const s of this.leaves) {
       s.sway += dt * 2;
-      s.x += (s.vx + this.wind * 0.35 + Math.sin(s.sway) * 18) * dt;
+      s.x += (s.vx + this.wind * 0.35 + Math.sin(s.sway) * this.world.ambient.sway) * dt;
       s.y += s.vy * dt;
       s.angle += s.spin * dt;
-      if (s.y > GAME_H + 30) { s.y = -30; s.x = Math.random() * GAME_W; }
-      if (s.x > GAME_W + 40) s.x = -30;
-      if (s.x < -40) s.x = GAME_W + 30;
+      if (s.y > view.h + 30) { s.y = -30; s.x = Math.random() * view.w; }
+      if (s.y < -40) { s.y = view.h + 20; s.x = Math.random() * view.w; }
+      if (s.x > view.w + 40) s.x = -30;
+      if (s.x < -40) s.x = view.w + 30;
     }
     for (const f of this.fireflies) {
       if (!f.visible) continue;
       f.ph += dt * 2.2;
       f.x += f.vx * dt; f.y += f.vy * dt;
       f.setAlpha(0.25 + 0.5 * Math.abs(Math.sin(f.ph)));
-      if (f.x < -20) f.x = GAME_W + 20; if (f.x > GAME_W + 20) f.x = -20;
-      if (f.y < 100) f.y = GAME_H; if (f.y > GAME_H + 20) f.y = 100;
+      if (f.x < -20) f.x = view.w + 20; if (f.x > view.w + 20) f.x = -20;
+      if (f.y < 100) f.y = view.h; if (f.y > view.h + 20) f.y = 100;
     }
   }
 }

@@ -5,8 +5,6 @@ export const FONT = '"Baloo 2", "Trebuchet MS", sans-serif';
 // Dev-preview fallback key only (cloud save is the sole save mechanism inside Playables).
 // Name kept as-is so existing preview saves keep working.
 export const STORAGE_KEY = 'nesthop_best_v1';
-// Pause button hit area, shared by UIScene (the button) and GameScene (ignores presses on it).
-export const PAUSE_BTN = { x: GAME_W - 66, y: 168, size: 100 };
 export const REWARD_SECOND_CHANCE = 'fledge-second-chance-v1';
 // Cosmetic egg colours, unlocked by reaching a best score (no currency, nothing to buy).
 export const SKINS = [
@@ -18,7 +16,7 @@ export const SKINS = [
   { name: 'ROSE', tint: 0xffb3cf, at: 120 },
 ];
 // A run is split into stages of this many landed nests; each stage change brings something new.
-export const STAGE_NESTS = 8;
+export const STAGE_NESTS = 6; // one world per stage
 export const STAGE_BONUS = 5;
 // The bird collection: nests landed across ALL runs hatch these, so even a short run is progress.
 export const BIRDS = [

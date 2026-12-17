@@ -45,6 +45,10 @@ export const parseSave = (raw) => {
     dailyDay: clean(d.d), dailyBest: clean(d.b),
     streakLast: clean(s.l), streakN: clean(s.n),
     skin: clean(obj.skin),
+    worlds: clean(obj.worlds),
+    // 0 = the egg follows the world, 1 = the cream egg (with its colour), 1+w = world w's egg.
+    // Saves from before worlds that had picked a colour keep showing it.
+    egg: obj.egg === undefined ? (clean(obj.skin) > 0 ? 1 : 0) : clean(obj.egg),
     nests: clean(obj.nests),
     goalDay: clean(obj.goals && obj.goals.d),
     goalProg: cleanMap(obj.goals && obj.goals.p),
@@ -57,6 +61,8 @@ export const Save = {
   dailyDay: 0, dailyBestRaw: 0,   // best daily-run score, valid only for dailyDay
   streakLast: 0, streakN: 0,      // last day a daily run was finished, and the run of consecutive days
   skinIdx: 0,
+  worldMask: 0,                   // bit i set = world i has been travelled to
+  eggIdx: 0,                      // chosen egg (see parseSave)
   nests: 0,                       // nests landed across all runs (drives the bird collection)
   goalDay: 0, goalProg: {},       // today's goal progress, valid only for goalDay
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
@@ -65,6 +71,7 @@ export const Save = {
   _saved: 0,          // best value known to be stored
   _sent: 0,           // best value already reported with sendScore
   _saving: false,
+  _wantScore: false,  // a score report is owed once everything is stored
   _failures: 0,
   _timer: null,
   _initP: null,
@@ -86,6 +93,9 @@ export const Save = {
   get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0; },
   get birds() { return BIRDS.filter((b) => b.at <= this.nests).length; },
   get nextBird() { return BIRDS.find((b) => b.at > this.nests) || null; },
+
+  hasWorld(i) { return i === 0 || (this.worldMask & (1 << i)) !== 0; },
+  get eggPick() { return this.eggIdx <= 1 || this.hasWorld(this.eggIdx - 1) ? this.eggIdx : 0; },
 
   // Resolves when the save is loaded OR after softCapMs (so a slow SDK can't hold up the menu).
   init(softCapMs = 1500) {
@@ -109,6 +119,8 @@ export const Save = {
     this.loaded = true;
     this._saved = st.best; // _sent stays 0: the first game over re-reports the stored best, keeping it in sync
     if (st.best > this.best) { this.best = st.best; this._notify(); }
+    this.worldMask |= st.worlds;
+    if (!this._touched || this.eggIdx === 0) this.eggIdx = st.egg;
     this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
     if (st.goalDay > this.goalDay) { this.goalDay = st.goalDay; this.goalProg = st.goalProg; }
     else if (st.goalDay === this.goalDay) {
@@ -168,7 +180,8 @@ export const Save = {
     this._dirty = true;
     const i = BIRDS.findIndex((b) => b.at === this.nests);
     if (i >= 0) this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
-    return i;
+    // Until the stored total has arrived this count is short, and the bird may already be owned.
+    return this.loaded ? i : -1;
   },
 
   // Today's three goals with their progress.
@@ -209,6 +222,19 @@ export const Save = {
     this._markExtra();
   },
 
+  setEgg(i) {
+    if (i === this.eggIdx) return;
+    this.eggIdx = i;
+    this._markExtra();
+  },
+
+  // The player travelled into world i: its egg is theirs from now on.
+  reachWorld(i) {
+    if (this.hasWorld(i)) return;
+    this.worldMask |= 1 << i;
+    this._markExtra();
+  },
+
   _markExtra() { this._touched = !this.loaded; this._markDirty(); },
   _markDirty() {
     this._dirty = true;
@@ -227,6 +253,8 @@ export const Save = {
       daily: { d: this.dailyDay, b: this.dailyBestRaw },
       streak: { l: this.streakLast, n: this.streakN },
       skin: this.skinIdx,
+      worlds: this.worldMask,
+      egg: this.eggIdx,
       nests: this.nests,
       goals: { d: this.goalDay, p: this.goalProg },
     };
@@ -235,6 +263,7 @@ export const Save = {
   // Persist now (game over, onPause). withScore: also report to YouTube once the save is confirmed.
   async flush(withScore = false) {
     clearTimeout(this._timer);
+    if (withScore) this._wantScore = true;
     if (!this.loaded) return false;
     if (this._dirty && !this._saving) {
       this._saving = true;
@@ -254,8 +283,11 @@ export const Save = {
         this._schedule(Math.min(60000, 5000 * this._failures));
       }
     }
-    if (withScore && YT.inEnv && !this._dirty && this._saved > this._sent) {
-      if (await YT.sendScore(this._saved)) this._sent = this._saved;
+    // Asked for while a write was still in flight? Whichever flush finds everything stored reports it.
+    if (this._wantScore && !this._dirty && !this._saving) {
+      this._wantScore = false;
+      const best = this._saved;
+      if (YT.inEnv && best > this._sent && await YT.sendScore(best)) this._sent = best;
     }
     return !this._dirty;
   },

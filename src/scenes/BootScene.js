@@ -3,6 +3,7 @@ import { YT } from '../utils/YTSdk.js';
 import { Save } from '../utils/SaveStore.js';
 import AudioManager from '../managers/AudioManager.js';
 import { startRun } from '../utils/Run.js';
+import { centreCamera, showsSides } from '../utils/Layout.js';
 
 // Painted art is optional: assets/manifest.json lists what exists (written by tools/make-art.py). Each
 // picture is loaded under the same key as its drawn stand-in, which then simply isn't drawn.
@@ -13,10 +14,14 @@ export default class BootScene extends Phaser.Scene {
   preload() {
     // Loading screen first (it is what firstFrameReady() announces), then the pictures behind it.
     this.cameras.main.setBackgroundColor('#b7c98e');
+    centreCamera(this);
     this.add.text(GAME_W / 2, GAME_H / 2, 'Loading…', { fontFamily: FONT, fontSize: '36px', fontStyle: '700', color: '#3f5a2c' }).setOrigin(0.5);
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => YT.firstFrameReady());
     this.load.once('filecomplete-json-art', (key, type, data) => {
-      (data && data.files ? data.files : []).forEach((f) => this.load.image(f.key, 'assets/' + f.file));
+      const files = data && data.files ? data.files : [];
+      const now = (f) => !f.lazy && (!f.wide || showsSides()); // a phone never fetches the wide pictures
+      files.filter(now).forEach((f) => this.load.image(f.key, 'assets/' + f.file));
+      this.registry.set('lazyArt', files.filter((f) => !now(f)));
     });
     this.load.json('art', 'assets/manifest.json');
   }
@@ -26,7 +31,7 @@ export default class BootScene extends Phaser.Scene {
     audio.setEnabled(YT.isAudioEnabled());
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
-    this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl();
+    this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl(); this.makePillar();
 
     // A late cloud load (slow SDK) must still reach the HUD.
     // (In a daily run the HUD shows today's best instead, which a late load never changes.)
@@ -37,6 +42,7 @@ export default class BootScene extends Phaser.Scene {
     // A brand-new player skips the menu and lands straight in the first throw (understand-in-seconds);
     // returning players get the menu, which is where the daily run and egg colours live.
     Promise.all([f, Save.init()]).then(() => {
+      this.scene.launch('Lazy');
       if (Save.isNew) startRun(this, false);
       else this.scene.start('Menu');
     });
@@ -97,6 +103,38 @@ export default class BootScene extends Phaser.Scene {
     };
     layer('foliage2', ['#dde3ad', '#d0da9d', '#c2d291'], 0.5, 90, 190, 26, false);
     layer('foliage1', ['#9dbd7a', '#8cae6b', '#7ca05f'], 0.55, 60, 150, 30, true);
+  }
+  // Stand-in for the painted pillars at the sides of a wide screen: a pale trunk that each world tints.
+  // Every wave repeats a whole number of times over the height, so it stacks without a seam.
+  makePillar() {
+    this.tex('pillar', 200, 640, (c, w, h) => {
+      const wave = (y, n, a, p) => Math.sin((y / h) * Math.PI * 2 * n + p) * a;
+      const strip = (x, amp, n, p, style, width) => {
+        c.strokeStyle = style; c.lineWidth = width; c.lineCap = 'round';
+        c.beginPath();
+        for (let y = -16; y <= h + 16; y += 8) c.lineTo(x + wave(y, n, amp, p), y);
+        c.stroke();
+      };
+      const g = c.createLinearGradient(20, 0, 190, 0);
+      g.addColorStop(0, '#b9b2a8'); g.addColorStop(0.55, '#f4efe6'); g.addColorStop(1, '#cfc8bc');
+      c.fillStyle = g;
+      c.beginPath();
+      for (let y = 0; y <= h; y += 8) c.lineTo(188 + wave(y, 3, 6, 0), y);
+      for (let y = h; y >= 0; y -= 8) c.lineTo(18 + wave(y, 2, 9, 1), y);
+      c.fill();
+      [[46, 5, 2, 0], [74, 7, 3, 2], [104, 6, 2, 4], [132, 8, 3, 1], [160, 5, 2, 5]].forEach(([x, a, n, p]) => {
+        strip(x, a, n, p, 'rgba(70,60,50,0.34)', 7);
+        strip(x + 7, a, n, p, 'rgba(255,255,255,0.45)', 3);
+      });
+      [[92, 170], [130, 430]].forEach(([x, y]) => {
+        c.strokeStyle = 'rgba(70,60,50,0.5)'; c.lineWidth = 5;
+        c.beginPath(); c.ellipse(x, y, 17, 30, 0, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = 'rgba(70,60,50,0.45)';
+        c.beginPath(); c.ellipse(x, y, 8, 17, 0, 0, Math.PI * 2); c.fill();
+      });
+      strip(188, 6, 3, 0, 'rgba(45,38,30,0.75)', 8);
+      strip(19, 9, 2, 1, 'rgba(45,38,30,0.5)', 6);
+    });
   }
   makeNest() {
     this.tex('nestBack', 176, 136, (c) => {
@@ -218,6 +256,16 @@ export default class BootScene extends Phaser.Scene {
       c.fillRect(6, 3, 2.5, 8); c.fillRect(10.5, 3, 2.5, 8);
       c.fillStyle = 'rgba(255,255,255,0.7)';
       c.beginPath(); c.ellipse(9, 2.5, 3.5, 2, 0, 0, Math.PI * 2); c.fill();
+    });
+    this.tex('shard', 22, 28, (c) => this.triangle(c, [11, 1, 20, 18, 4, 27], '#ffffff'));
+    this.tex('star', 26, 26, (c) => {
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 5 : 12;
+        c.lineTo(13 + Math.cos(a) * r, 13 + Math.sin(a) * r);
+      }
+      c.closePath(); c.fill();
     });
     this.tex('drop', 4, 18, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 18);

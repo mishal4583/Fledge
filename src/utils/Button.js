@@ -1,7 +1,7 @@
 import { FONT } from './Constants.js';
 
 // Rounded call-to-action button with rest / hover / pressed looks. Returns { gfx, txt, zone }.
-// onTap fires on pointerup (so the press that opens a panel can't also trigger what is under it).
+// onTap fires on pointerup, for a press that began on the button.
 export function makeButton(scene, cx, cy, w, h, label, { fill = 0xd3a65a, ink = '#3a3028', size = '32px', onTap }) {
   const gfx = scene.add.graphics();
   const draw = (mode) => {
@@ -15,8 +15,11 @@ export function makeButton(scene, cx, cy, w, h, label, { fill = 0xd3a65a, ink = 
   draw('rest');
   const txt = scene.add.text(cx, cy, label, { fontFamily: FONT, fontSize: size, fontStyle: '800', color: ink }).setOrigin(0.5);
   const zone = scene.add.zone(cx, cy, w + 20, h + 20).setInteractive({ useHandCursor: true });
-  zone.on('pointerover', () => draw('hover')).on('pointerout', () => draw('rest'))
-    .on('pointerdown', () => { draw('down'); txt.y = cy + 3; })
-    .on('pointerup', () => { draw('hover'); txt.y = cy; onTap(); });
+  // only a press that began on the button counts: not a finger already down when it appeared
+  let pressed = false;
+  zone.on('pointerover', () => draw('hover'))
+    .on('pointerout', () => { pressed = false; draw('rest'); txt.y = cy; })
+    .on('pointerdown', () => { pressed = true; draw('down'); txt.y = cy + 3; })
+    .on('pointerup', () => { draw('hover'); txt.y = cy; if (pressed) { pressed = false; onTap(); } });
   return { gfx, txt, zone };
 }

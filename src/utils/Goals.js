@@ -9,7 +9,7 @@ const POOL = [
   { id: 'stage', tiers: [2, 3, 3], kind: 'max', text: (n) => `Reach stage ${n}` },
   { id: 'score', tiers: [25, 50, 80], kind: 'max', text: (n) => `Score ${n} in one run` },
   { id: 'combo', tiers: [3, 4, 5], kind: 'max', text: (n) => `Get a ×${n} combo` },
-  { id: 'owl', tiers: [1, 2, 3], kind: 'sum', text: (n) => (n === 1 ? 'Get past the owl' : `Get past the owl ${n} times`) },
+  { id: 'owl', tiers: [1, 2, 3], kind: 'sum', text: (n) => (n === 1 ? 'Dodge a creature' : `Dodge ${n} creatures`) },
 ];
 
 export function goalsFor(day) {
