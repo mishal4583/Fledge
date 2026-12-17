@@ -588,8 +588,9 @@ export default class UIScene extends Phaser.Scene {
     if (key === this._lvl) return;
     this._lvl = key;
     this.scoreTxt.setText(String(lv.index + 1));
-    this.bestTxt.setText(lv.landed + '/' + lv.total);
-    const has = [lv.landed >= lv.total, lv.feather, lv.perfects >= lv.wanted];
+    this.bestLbl.setText(lv.boss ? 'HITS ON PINCH' : 'NESTS');
+    this.bestTxt.setText(lv.boss ? lv.hits + '/' + lv.boss : lv.landed + '/' + lv.total);
+    const has = [lv.boss ? lv.hits >= lv.boss : lv.landed >= lv.total, lv.feather, lv.perfects >= lv.wanted];
     this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52));
     this.featherNote.setText(Math.min(lv.perfects, lv.wanted) + '/' + lv.wanted);
     this.showSides();

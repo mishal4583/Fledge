@@ -9,11 +9,17 @@
 //   choice: x of a second nest, higher and smaller; landing there counts as one more perfect
 //   gust: a wind that comes and goes and is not allowed for by the aim: throw when it drops
 //   fade: a moon nest, which comes and goes; it holds only while you can see it
+//   sweet: where the gold spot sits on the ring (0.4–0.78; from level 3 on it moves by itself if not given)
+//   hive: a beehive swinging across, at this speed      honey: sticky, the first release only pulls the egg free
+//   spring: a mushroom, which flings the egg on to the next nest by itself (so that one is far and plain)
+//   high: (with feather) the feather hangs where only a flutter reaches it
+//   acorn: boss levels: a perfect here hits Pinch         net: boss levels: Pinch throws nets across, at this speed
+// And for a whole level: chase { speed, push, from }, boss { hits }, misses, teach (the hint stays for two throws).
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
 //
 // Each world is a wave: 1 shows the new thing, 2–3 practise it, 4 mixes, 5 is a breather, 6–7 are the
 // hardest and 8 is the flock level: longer, with the world's creature.
-import { featherSpot } from './Throw.js';
+import { featherSpot, highSpot, POWER_CENTER } from './Throw.js';
 
 export const PER_WORLD = 8;
 export const START = { x: 360, y: 600 };
@@ -27,26 +33,36 @@ const wind = (w) => ({ wind: w }), gust = (g) => ({ gust: g }), pick = (x) => ({
 
 const hop = (x, gap, extra = {}) => ({ x, gap, ...extra });
 // perfect: how many perfect landings the third feather asks for
-const level = (perfect, scale, hops, hint = '') => ({ perfect, scale, hops, hint });
+const level = (perfect, scale, hops, hint = '', more = {}) => ({ perfect, scale, hops, hint, ...more });
+const HONEY = { honey: true }, SPRING = { spring: true }, ACORN = { acorn: true };
+const at = (sweet) => ({ sweet }), hive = (speed) => ({ hive: speed }), net = (speed) => ({ net: speed });
+export const FLUTTER_FROM = 5; // level index from which a tap in the air flutters
+const SPOTS = [0.51, 0.66, 0.44, 0.74, 0.57, 0.7, 0.42, 0.62, 0.76, 0.48];
 
 const MEADOW = [
-  level(1, 1.1, [hop(200, 250), hop(500, 260), hop(340, 250, F), hop(530, 260), hop(360, 260)],
+  level(2, 1.1, [hop(200, 250), hop(500, 260), hop(340, 250, F), hop(530, 260), hop(330, 260, GOLD), hop(160, 260), hop(400, 270), hop(230, 260)],
     'Fly the egg home!'),
-  level(2, 1.05, [hop(530, 260), hop(280, 270), hop(460, 260, F), hop(170, 280), hop(360, 270)],
-    'Release on gold for a perfect'),
-  level(3, 1.05, [hop(180, 270), hop(480, 280, GOLD), hop(310, 270, F), hop(530, 290), hop(300, 280, GOLD), hop(480, 280)],
-    'Golden egg: a perfect counts twice'),
-  level(3, 0.95, [hop(540, 300), hop(360, 310, F), hop(520, 300, GOLD), hop(150, 320), hop(520, 300), hop(340, 300)],
-    'Smaller nests'),
-  level(3, 1.2, [hop(220, 240, GOLD), hop(500, 250), hop(340, 240, { ...GOLD, ...F }), hop(520, 250, GOLD), hop(220, 250)],
-    'An easy breeze'),
-  level(2, 0.88, [hop(560, 330), hop(160, 340), hop(330, 340, F), hop(580, 330), hop(200, 340), hop(540, 340), hop(360, 320)],
-    'Long throws'),
-  level(3, 0.82, [hop(150, 350), hop(540, 360), hop(200, 340, GOLD), hop(560, 370), hop(140, 350, F), hop(430, 350), hop(230, 360), hop(400, 340)],
-    'The tall climb'),
-  level(4, 1, [hop(190, 270), hop(500, 280, { creature: 1.5 }), hop(230, 280, GOLD), hop(400, 300, F), hop(200, 290, { creature: 1.6 }),
-    hop(480, 300), hop(170, 300, GOLD), hop(540, 300, { creature: 1.7 }), hop(280, 310), hop(450, 300)],
-    'Flock level: wait for the owl to pass!'),
+  level(3, 1.08, [hop(530, 260), hop(280, 260), hop(460, 260, F), hop(190, 260, GOLD), hop(450, 260), hop(220, 260), hop(480, 260, GOLD), hop(310, 260)],
+    'Golden egg: a perfect counts twice', { chase: { speed: 125, push: 90, from: 2 } }),
+  level(3, 1.06, [hop(190, 260), hop(480, 260, at(0.66)), hop(310, 260, { ...at(0.58), ...F }), hop(530, 270, at(0.42)), hop(260, 270, at(0.72)),
+    hop(470, 270, { ...at(0.46), ...GOLD }), hop(200, 270, at(0.64)), hop(500, 270, at(0.76)), hop(330, 260, at(0.5))],
+    'The gold spot moves!\nLook before you let go', { teach: true }),
+  level(3, 1.12, [hop(530, 260, hive(1.7)), hop(240, 270), hop(500, 270, hive(1.8)), hop(220, 270), hop(400, 260, F), hop(170, 270),
+    hop(470, 270, GOLD), hop(230, 270), hop(510, 270, hive(1.9)), hop(330, 270)],
+    'Beehive! Throw when\nit swings away', { teach: true }),
+  level(4, 1.04, [hop(220, 260, SPRING), hop(480, 440), hop(250, 270, GOLD), hop(520, 280, SPRING), hop(260, 460), hop(430, 260, F),
+    hop(190, 290, GOLD), hop(460, 280, hive(1.9)), hop(220, 280, SPRING), hop(500, 480), hop(230, 290, GOLD), hop(480, 280)],
+    'Bouncy mushrooms!'),
+  level(3, 1.07, [hop(200, 270), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, hive(1.9)), hop(500, 280), hop(250, 280, owl(1.2)), hop(520, 280, GOLD),
+    hop(280, 280, hive(2.1)), hop(490, 280), hop(200, 280, owl(1.4)), hop(470, 280), hop(260, 270)],
+    ['New: tap in the air\nto flutter!', 'New: click or SPACE in\nthe air to flutter!'], { teach: true }),
+  level(4, 0.89, [hop(520, 260, HONEY), hop(240, 260), hop(480, 260, HONEY), hop(220, 270), hop(410, 260, F), hop(190, 260, { ...GOLD, ...HONEY }), hop(470, 270),
+    hop(220, 260, SPRING), hop(500, 450), hop(240, 260, HONEY), hop(490, 270, GOLD), hop(300, 260)],
+    'Honey is sticky! Let go\nonce to pull free', { teach: true, misses: 2, chase: { speed: 170, push: 80, from: 1 } }),
+  level(5, 1.06, [hop(200, 260, ACORN), hop(480, 270, net(1)), hop(260, 260, F), hop(500, 270, { ...ACORN, ...net(1) }), hop(230, 270, hive(2.4)),
+    hop(470, 270, { ...ACORN, ...net(1.1) }), hop(210, 270), hop(450, 270, { ...ACORN, ...net(1.1) }), hop(190, 270, hive(2.6)), hop(440, 270, { ...ACORN, ...net(1.2) }),
+    hop(260, 270), hop(480, 260)],
+    'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 2, boss: { hits: 3, loop: 3 } }),
 ];
 
 const WATERFALL = [
@@ -204,12 +220,15 @@ export function layout(index) {
   const nests = l.hops.map((h, i) => {
     y -= h.gap;
     const home = i === l.hops.length - 1;
-    const least = h.feather ? FEATHER_SCALE : home ? HOME_SCALE : 0;
+    const least = h.high ? 1.5 : h.feather ? FEATHER_SCALE : home ? HOME_SCALE : 0;
     const scale = Math.max(h.s ?? l.scale, least);
     const nest = { ...h, y, scale, home };
     if (h.choice) nest.alt = { x: h.choice, y: y - CHOICE_RISE, scale: scale * CHOICE_SCALE, ice: h.ice };
+    nest.sweet = h.sweet ?? (index >= 2 ? SPOTS[(index * 3 + i * 7) % SPOTS.length] : POWER_CENTER);
     if (h.feather) {
-      const spot = featherSpot(prev, nest, h.wind || 0);
+      const spot = (h.high ? highSpot : featherSpot)(prev, nest, h.wind || 0);
+      // keep the feather's mark on the ring, whichever way the gold spot has moved
+      if (spot?.hi) nest.sweet = Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(nest.sweet, POWER_CENTER + 0.96 - spot.hi));
       // rise: how far above the nest it is thrown from, so it stays right after a harder nest was chosen
       if (spot) feather = { ...spot, rise: spot.y - prev.y, hop: i };
     }

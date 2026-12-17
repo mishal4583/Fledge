@@ -5,13 +5,14 @@ import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG } from '../utils/Designs.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
-import Threat from '../objects/Threat.js';
+import Threat, { HIVE, NET } from '../objects/Threat.js';
+import Pinch from '../objects/Pinch.js';
 import { WORLDS, worldIndexAt, dailyStartWorld } from '../utils/Worlds.js';
 import Backdrop from '../objects/Backdrop.js';
 import { view, pauseSpot, hudInset, onLayout } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
-import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, kOf, flightTime, aim, landing } from '../utils/Throw.js';
-import { layout, LEVELS, PER_WORLD, CHOICE_RISE, CHOICE_SCALE } from '../utils/Levels.js';
+import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, FLUTTER, kOf, truePower, flightTime, aim, landing } from '../utils/Throw.js';
+import { layout, LEVELS, PER_WORLD, CHOICE_RISE, CHOICE_SCALE, FLUTTER_FROM } from '../utils/Levels.js';
 
 const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed in it
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
@@ -20,6 +21,7 @@ const EASE_AFTER = 3;
 const GUST_BLOWS = 1.5; // seconds a gust lasts
 const GUST_CALM = 2.2;  // and the lull after it, longer once the game eases off
 const MOON_ON = 2.4;    // seconds a moon nest stays
+const TOO_LATE = 0.16;  // a tap this close to landing is the next press coming early, not a flutter
 // What each new stage adds (stage 3 announces the world's own creature).
 const STAGE_NEWS = [null, null, 'Some nests move now', null, 'The wind picks up', 'Cracked nests crumble. Be quick!'];
 const COMBO_WORDS = [
@@ -47,6 +49,11 @@ export default class GameScene extends Phaser.Scene {
     this.gustCalm = ease ? GUST_CALM + 1 : GUST_CALM;
     this.moonOn = ease ? MOON_ON + 0.8 : MOON_ON;
     this.gust = null; this.gustNow = 0;
+    this.sweet = POWER_CENTER;      // where this throw's gold spot sits on the ring
+    this.flutterOn = this.level !== null && this.levelIndex >= FLUTTER_FROM;
+    this.fluttered = false; this.sprung = false;
+    this.pinch = null; this.hits = 0; this.cause = null;
+    this.ease = ease;
     // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
     // so the course is the same for everyone that day no matter which choices a player made earlier.
     this.seedBase = this.daily ? (dayNumber() * 7919 + 12345) | 0 : 0;
@@ -77,7 +84,7 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('gust', false);
     this.registry.set('state', 'playing');
     this.registry.set('reviveUsed', false);
-    this.registry.set('lives', 1); // one free extra life per run
+    this.registry.set('lives', this.level?.misses ?? 1); // free misses: one a run, two in the long levels
     this.inputLockUntil = this.time.now + 350;
 
     // Painted skies (one per world) replace the drawn sky when they exist.
@@ -100,6 +107,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.setShell(...this.eggShell());
     this.makeBuddy();
     this.state = 'idle';
+    this.makePinch();
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
     this.camY = this.desiredScroll();
@@ -222,14 +230,16 @@ export default class GameScene extends Phaser.Scene {
   hint() { const h = this.level.hint; return Array.isArray(h) ? words(h[0], h[1]) : h; }
 
   // the first level of a world with something new to learn: its hint stays up for the first throws
-  lesson() { return !!this.level && this.level.step === 0 && this.level.world >= 2; }
+  lesson() { return !!this.level && (!!this.level.teach || (this.level.step === 0 && this.level.world >= 2)); }
 
   spawnLevelNext() {
-    const i = this.landed, h = this.level.nests[i];
+    const i = this.landed, h = this.hopAt(i);
     const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: (this.levelIndex + i) * 1.7 } : null;
     const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : 'normal';
-    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain });
-    n.icy = !!h.ice;
+    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey });
+    n.icy = !!h.ice; n.home = h.home;
+    this.sweet = h.sweet;
+    if (h.acorn) this.hangAcorn(n);
     if (h.crumble) n.setCrumbly();
     if (h.fade) n.setMoon(this.clock, this.moonOn);
     this.choiceNests = null;
@@ -245,8 +255,122 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('wind', this.wind);
     this.nextGolden = !!h.gold;
     if (h.creature) this.threat = new Threat(this, this.world.threat, this.current, n, h.creature, i * 2.1, this.clock);
+    if (h.hive) this.threat = new Threat(this, HIVE, this.current, n, h.hive, i * 2.1, this.clock);
+    if (h.net) {
+      const side = (this.current.baseX + n.baseX) / 2 < GAME_W / 2 ? 1 : -1; // the side Pinch hovers on
+      this.threat = new Threat(this, NET, this.current, n, h.net * (1 + this.hits * 0.12), -this.clock * h.net * (1 + this.hits * 0.12) * 2.166, this.clock, side);
+    }
     if (this.level.feather?.hop === i) this.hangFeather(this.level.feather);
     return n;
+  }
+
+  // The hop to come. A boss level goes round its course until Pinch is beaten, and only then leads home.
+  hopAt(i) {
+    const { nests, boss } = this.level;
+    if (!boss) return nests[i];
+    const last = nests.length - 1, home = nests[last];
+    if (this.hits >= boss.hits) return { ...home, x: this.current.baseX < GAME_W / 2 ? 500 : 220 };
+    if (i < last) return nests[i];
+    return nests[boss.loop + ((i - last) % (last - boss.loop))];
+  }
+
+  // ---- Pinch, the egg thief ----
+
+  makePinch() {
+    const l = this.level;
+    if (!l || (!l.chase && !l.boss)) return;
+    this.pinch = new Pinch(this, { mode: l.boss ? 'boss' : 'climb', ...(l.chase || {}), ease: this.ease ? 0.75 : 1 });
+  }
+
+  updatePinch(dt, t) {
+    const p = this.pinch;
+    if (!p || this.state === 'won' || this.state === 'over') return;
+    if (!p.awake && this.hits < (this.level.boss?.hits ?? 1) && this.landed >= (this.level.chase?.from ?? 0)) {
+      p.wake();
+      const say = () => { if (this.state !== 'won' && this.state !== 'over') this.banner(330, this.level.boss ? 'BEAT PINCH!' : 'PINCH IS AFTER YOU!', '#ffb95e', 60); };
+      this.time.delayedCall(this.level.boss ? 1900 : 0, say); // after the level's name has gone
+      this.audio.danger();
+    }
+    const sitting = this.state === 'idle' || this.state === 'charging';
+    if (p.update(dt, t, sitting)) this.grabbed();
+    else if (sitting) {
+      if (p.near) this.egg.setMood('scared');
+      else if (this.egg.mood === 'scared') this.egg.setMood('idle');
+    }
+  }
+
+  // His net closes on the egg: that costs a miss, or the level.
+  grabbed() {
+    this.cancelCharge();
+    this.popup(this.current.x, this.current.baseY - 120, 'GRABBED!', '#ffb95e', 52);
+    this.cause = 'pinch';
+    if ((this.registry.get('lives') || 0) > 0) {
+      this.registry.set('lives', this.registry.get('lives') - 1);
+      this.audio.fail();
+      this.cameras.main.shake(200, 0.007);
+      this.revive();
+      return;
+    }
+    this.pinch.win();
+    this.missRatio = null;
+    this.gameOver();
+  }
+
+  // A golden acorn waits over a nest; a perfect landing there sends it flying at him.
+  hangAcorn(n) {
+    n.acorn = this.add.image(n.x, n.baseY - 74 * n.scaleVal, 'acorn_gold').setDepth(7.3);
+    n.acorn.setScale(62 / n.acorn.height);
+    this.tweens.add({ targets: n.acorn, y: '-=10', duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  throwAcorn(n, perfect) {
+    const a = n.acorn;
+    if (!a) return;
+    n.acorn = null;
+    this.tweens.killTweensOf(a);
+    if (!perfect || !this.pinch.awake) {
+      this.tweens.add({ targets: a, y: a.y + 260, angle: 200, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => a.destroy() });
+      return;
+    }
+    this.hits++; // counted at once: the next nest depends on it
+    const last = this.hits >= this.level.boss.hits, [x, y] = this.pinch.middle;
+    this.tweens.add({
+      targets: a, x, y, angle: 720, duration: 300, ease: 'Quad.easeIn',
+      onComplete: () => {
+        a.destroy();
+        this.burst(x, y, true, 0xffd76a);
+        this.popup(x, y - 60, last ? 'GOT HIM!' : 'BONK!', '#ffd76a', 52);
+        this.audio.lucky();
+        this.cameras.main.shake(140, 0.005);
+        if (last) this.pinch.fall(); else this.pinch.knock(1.4);
+      },
+    });
+  }
+
+  // The end of the very first level: Pinch floats up past the nest with a chick in a cage. No words needed.
+  stealChick(nest) {
+    const x = nest.x < GAME_W / 2 ? 560 : 160, y = this.camY + view.h + 40;
+    const c = this.add.container(x, y).setDepth(32);
+    const thief = this.add.image(0, 0, 'pinch_win'), chick = this.add.image(0, 196, 'chick_meadow'), cage = this.add.image(0, 190, 'cage');
+    thief.setScale(250 / thief.height); chick.setScale(70 / chick.height); cage.setScale(120 / cage.height);
+    c.add([thief, chick, cage]);
+    this.tweens.add({ targets: c, y: y - view.h - 420, duration: 2300, ease: 'Sine.easeIn', onComplete: () => c.destroy() });
+    this.tweens.add({ targets: c, angle: { from: -4, to: 4 }, duration: 380, yoyo: true, repeat: -1 });
+    this.time.delayedCall(700, () => this.audio.danger());
+  }
+
+  // Pinch is beaten: the cage comes down, opens, and the chick joins the egg.
+  freeChick(nest) {
+    Save.saveChick(this.level.world);
+    const x = nest.x + (nest.x < GAME_W / 2 ? 190 : -190), y = nest.baseY - 60;
+    const key = 'chick_' + this.world.id;
+    const chick = this.add.image(x, y - 600, this.textures.exists(key) ? key : 'chick_meadow').setDepth(31);
+    const cage = this.add.image(x, y - 604, 'cage').setDepth(31.1);
+    chick.setScale(84 / chick.height); cage.setScale(150 / cage.height);
+    this.tweens.add({ targets: [chick, cage], y: '+=600', duration: 800, ease: 'Bounce.easeOut' });
+    this.tweens.add({ targets: cage, y: '-=40', alpha: 0, scale: cage.scale * 1.4, delay: 900, duration: 300 });
+    this.tweens.add({ targets: chick, y: y - 70, delay: 950, duration: 240, yoyo: true, repeat: 5, ease: 'Quad.easeOut' });
+    this.time.delayedCall(900, () => { this.burst(x, y, true, 0xffe9a8); this.audio.golden(); this.banner(430, 'CHICK SAVED!', '#c8f0a8', 64); });
   }
 
   // A gust comes and goes, and turns about each time. It only changes while the egg is still: a throw keeps
@@ -267,14 +391,14 @@ export default class GameScene extends Phaser.Scene {
 
   // The floating feather: it bobs a little, but it is caught where the level says it hangs. It hangs that
   // far above whichever nest it is thrown from.
-  hangFeather({ x, rise, lo, hi }) {
+  hangFeather({ x, rise, lo, hi, high }) {
     const y = this.current.baseY + rise;
     const glow = this.add.image(x, y, 'dot').setDepth(5.4).setScale(3.4).setTint(0xffe9a8).setAlpha(0.6);
     const pic = this.add.image(x, y, 'feather_gold').setDepth(5.5);
     pic.setScale(76 / Math.max(pic.width, pic.height));
     this.tweens.add({ targets: pic, y: y - 6, angle: { from: -8, to: 8 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: glow, alpha: 0.25, scale: 4.2, duration: 700, yoyo: true, repeat: -1 });
-    this.feather = { x, y, pic, glow, lo, hi };
+    this.feather = { x, y, pic, glow, lo, hi, high };
   }
 
   catchFeather() {
@@ -307,6 +431,7 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('lv', {
       index: this.levelIndex, landed: this.landed, total: this.level.nests.length,
       perfects: this.perfects, wanted: this.level.perfect, feather: this.featherGot,
+      boss: this.level.boss?.hits ?? 0, hits: this.hits,
     });
   }
 
@@ -322,7 +447,7 @@ export default class GameScene extends Phaser.Scene {
     if (perfect && golden) this.popup(n.x, n.baseY - 90, 'PERFECT ×2', '#ffd76a', 34);
     if (n.star) this.popup(n.x, n.baseY - 120, '★ +1 PERFECT', '#ffd76a', 34);
     this.report();
-    return this.landed >= this.level.nests.length;
+    return !!n.home;
   }
 
   // Home: keep what was won at once, celebrate, then show the results.
@@ -332,6 +457,7 @@ export default class GameScene extends Phaser.Scene {
     this.wind = 0; this.registry.set('wind', 0);
     const l = this.level, i = this.levelIndex, flock = l.step === PER_WORLD - 1;
     const mask = 1 | (this.featherGot ? 2 : 0) | (this.perfects >= l.perfect ? 4 : 0);
+    const first = !Save.levelDone(i);
     Save.levelWon(i, mask);
     if (flock) Save.reachWorld(l.world); // finishing a world wins its egg
     Save.flush();
@@ -343,7 +469,11 @@ export default class GameScene extends Phaser.Scene {
     [0, 220, 440].forEach((d, k) => this.time.delayedCall(d, () => this.burst(nest.x + (k - 1) * 90, nest.baseY - 60, true, 0xffe9a8)));
     if (flock) this.flyFlock(nest);
     if (hatched >= 0) this.hatch(hatched, nest);
-    this.time.delayedCall(flock ? 1900 : 1100, () => this.registry.set('state', 'won'));
+    const steal = i === 0 && first;
+    if (steal) this.stealChick(nest);
+    if (l.boss) this.freeChick(nest);
+    this.pinch?.leave();
+    this.time.delayedCall(l.boss ? 2900 : steal ? 2400 : flock ? 1900 : 1100, () => this.registry.set('state', 'won'));
   }
 
   // the end of a world: the birds you have hatched fly past
@@ -362,9 +492,11 @@ export default class GameScene extends Phaser.Scene {
 
   onDown(pointer) {
     this.audio.init();
+    const flying = this.state === 'flying';
     // The pause button owns exactly its own rectangle; every other press charges.
     const btn = pauseSpot(), px = pointer.x - view.ox; // px: in the play column's coordinates
     if (Math.abs(px - btn.x) <= btn.size / 2 && Math.abs(pointer.y - hudInset() - btn.y) <= btn.size / 2) return;
+    if (flying) { this.flutter(); return; }
     if (this.choiceNests && this.state === 'idle') {
       const [a, b] = this.choiceNests;
       this.targetNest = Math.abs(px - a.x) < Math.abs(px - b.x) ? a : b;
@@ -375,7 +507,7 @@ export default class GameScene extends Phaser.Scene {
   onKeySpace(e) {
     if (e && e.repeat) return;
     this.audio.init();
-    this.beginCharge();
+    if (this.state === 'flying') this.flutter(); else this.beginCharge();
   }
 
   pickChoice(dir) {
@@ -408,7 +540,51 @@ export default class GameScene extends Phaser.Scene {
     // be able to launch() if it's delivered while paused or right as resume catches up.
     if (this.registry.get('state') !== 'playing') return;
     if (this.state !== 'charging') return;
+    if (this.current.sticky) { // honey: the first pull only frees the egg
+      this.cancelCharge();
+      this.current.pullFree();
+      this.popup(this.current.x, this.current.baseY - 110, 'FREE!', '#ffe08a', 40);
+      this.audio.lucky();
+      return;
+    }
     this.launch();
+  }
+
+  // A tap in the air: one small hop upward. It saves a throw that falls short and reaches what hangs high, but
+  // a landing after it is never perfect.
+  flutter() {
+    if (!this.flutterOn || this.fluttered || this.sprung || this.noLand || this.registry.get('state') !== 'playing') return;
+    if (this.aboutToLand()) return;
+    this.fluttered = true;
+    this.egg.vy -= FLUTTER;
+    this.egg.flap();
+    this.audio.flap();
+    this.burst(this.egg.x, this.egg.y + 20, false, 0xffffff);
+  }
+
+  aboutToLand() {
+    const n = this.targetNest;
+    let { x, y, vx, vy } = this.egg;
+    for (let t = 0; t < TOO_LATE; t += 0.008) {
+      vx += this.flightWind * 0.008; vy += GRAVITY * 0.008; x += vx * 0.008; y += vy * 0.008;
+      if (vy > 0 && landing(x, y, n.xAt(this.clock + t), n.baseY, n.scaleVal) !== null) return true;
+    }
+    return false;
+  }
+
+  // A mushroom throws the egg on by itself, straight into the next nest.
+  springUp() {
+    if (this.state !== 'settling') return;
+    const T = this.computeT(), v = this.aimVelocity(T), m = this.current;
+    this.sprung = true; this.fluttered = false;
+    this.noLand = null; this.crossed = false; this.missRatio = null;
+    this.flightWind = this.wind;
+    this.egg.launch(v.x, v.y);
+    this.state = 'flying';
+    m.squash(true);
+    this.time.delayedCall(160, () => { if (m.front.active) m.squash(false); });
+    this.trail.start();
+    this.audio.boing();
   }
 
   computeT() {
@@ -424,7 +600,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.hopTween) { this.hopTween.stop(); this.hopTween = null; this.egg.y = this.current.baseY - 16 * this.current.scaleVal; }
     const T = this.computeT();
     const v = this.aimVelocity(T);
-    let power = this.power;
+    let power = truePower(this.power, this.sweet);
     if (this.assist && this.throws < ASSIST_THROWS) power = POWER_CENTER + (power - POWER_CENTER) * 0.2;
     const k = kOf(power);
     this.crumbleT = null; this.noLand = null;
@@ -434,6 +610,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.launch(v.x * k, v.y * k);
     this.throws++;
     this.featherHeld = false;
+    this.fluttered = false; this.sprung = false; this.cause = null;
     this.crossed = false; this.missRatio = null;
     this.state = 'flying';
     this.meter.clear();
@@ -449,6 +626,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.threat) this.threat.update(t);
     this.updateCrumble(dt, t);
     this.updateGust();
+    this.updatePinch(dt, t);
 
     if (this.state === 'idle' || this.state === 'charging') {
       this.egg.x = this.current.x;
@@ -514,13 +692,14 @@ export default class GameScene extends Phaser.Scene {
     }
     g.lineStyle(10, 0xffffff, 0.22);
     g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, Math.PI * 1.5); g.strokePath();
-    if (this.coach) { // early on, show where the gold zone is so the very first throws make sense
+    const gold = this.sweet, showGold = this.coach || (this.level && this.levelIndex >= 2);
+    if (showGold) { // it is never a guess: early on to teach it, later because it moves
       g.lineStyle(10, 0xffdf8a, 0.5);
       g.beginPath();
-      g.arc(x, y, 60, -Math.PI / 2 + (POWER_CENTER - this.sweetHalf) * Math.PI * 2, -Math.PI / 2 + (POWER_CENTER + this.sweetHalf) * Math.PI * 2);
+      g.arc(x, y, 60, -Math.PI / 2 + (gold - this.sweetHalf) * Math.PI * 2, -Math.PI / 2 + (gold + this.sweetHalf) * Math.PI * 2);
       g.strokePath();
     }
-    const sweet = Math.abs(p - POWER_CENTER) < this.sweetHalf;
+    const sweet = Math.abs(p - gold) < this.sweetHalf;
     g.lineStyle(10, sweet ? 0xffdf8a : 0xffffff, 0.9);
     g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokePath();
     // Outside the ring: where to let go for the floating feather, and (while coaching) the gold zone, which
@@ -532,10 +711,11 @@ export default class GameScene extends Phaser.Scene {
       g.lineStyle(8, colour, 1);
       g.beginPath(); g.arc(x, y, 75, turn(from), turn(to)); g.strokePath();
     };
-    if (this.coach && this.level) mark(POWER_CENTER - this.sweetHalf, POWER_CENTER + this.sweetHalf, 0xffdf8a);
-    if (this.feather && !this.featherHeld) mark(this.feather.lo, this.feather.hi, 0xff8a1f);
+    if (showGold && this.level) mark(gold - this.sweetHalf, gold + this.sweetHalf, 0xffdf8a);
+    const shift = gold - POWER_CENTER;
+    if (this.feather && !this.featherHeld && !this.feather.high) mark(this.feather.lo + shift, this.feather.hi + shift, 0xff8a1f);
     // Short preview: only the launch direction, the rest stays uncertain.
-    const T = this.computeT(), v = this.aimVelocity(T), k = kOf(p);
+    const T = this.computeT(), v = this.aimVelocity(T), k = kOf(truePower(p, gold));
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
     const st = 0.055;
     for (let i = 0; i < 6; i++) {
@@ -593,8 +773,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onLand(n, off) {
-    const perfect = off < n.halfWidth * this.perfectPart;
-    const lucky = !perfect && off > n.halfWidth * 0.82; // clipped the rim
+    const sprung = this.sprung; // a mushroom did the throwing: the streak neither grows nor breaks
+    const perfect = !sprung && !this.fluttered && off < n.halfWidth * this.perfectPart;
+    const lucky = !sprung && !perfect && off > n.halfWidth * 0.82; // clipped the rim
+    this.sprung = false;
     const golden = this.egg.golden;
     this.state = 'settling';
     n.wake();
@@ -603,10 +785,11 @@ export default class GameScene extends Phaser.Scene {
     this.egg.setMood('happy');
     this.time.delayedCall(750, () => { if (this.state === 'idle' || this.state === 'settling') this.egg.setMood('idle'); });
 
-    if (perfect) this.streak++; else this.streak = 0;
+    if (perfect) this.streak++; else if (!sprung) this.streak = 0;
+    if (perfect) this.pinch?.shove();
     const comboMult = Math.min(5, 1 + this.streak);
     this.trail.stop();
-    const dodged = !!this.threat;
+    const dodged = !!this.threat && this.threat.def === this.world.threat;
     if (this.threat) { this.threat.leave(); this.threat = null; }
     this.landed++;
     const hatched = Save.addNest();
@@ -618,7 +801,9 @@ export default class GameScene extends Phaser.Scene {
     let newStage = false, home = false;
     if (this.level) home = this.countLevel(n, perfect, golden);
     else newStage = this.countRun(n, perfect, lucky, golden, comboMult);
-    this.registry.set('combo', perfect ? comboMult : 1);
+    this.registry.set('combo', perfect || sprung ? comboMult : 1);
+    this.throwAcorn(n, perfect);
+    if (this.level) this.report();
 
     const fx = n.landFx();
     if (perfect) {
@@ -668,6 +853,8 @@ export default class GameScene extends Phaser.Scene {
     if (newStage) this.stageBanner(this.landed / STAGE_NESTS + 1);
     if (hatched >= 0) this.hatch(hatched, n);
     this.moveBuddy();
+    if (n.spring) { this.time.delayedCall(150, () => this.springUp()); return; }
+    if (n.sticky) this.popup(n.x, n.baseY - 60, 'STICKY!', '#ffe08a', 34);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
 
@@ -845,7 +1032,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.daily && this.score > 0) Save.finishDaily();
     if (this.level) {
       Save.levelFailed(this.levelIndex);
-      this.registry.set('result', { mask: 0, landed: this.landed, total: this.level.nests.length, perfects: this.perfects, wanted: this.level.perfect });
+      this.registry.set('result', { mask: 0, landed: this.landed, total: this.level.nests.length, perfects: this.perfects, wanted: this.level.perfect, cause: this.cause, boss: this.level.boss?.hits ?? 0, hits: this.hits });
     }
     this.registry.set('state', 'over');
     Save.flush(true); // save, then report that same saved best (sendScore must equal the saved best)
@@ -861,6 +1048,8 @@ export default class GameScene extends Phaser.Scene {
     this.egg.rotation = 0; this.egg.setScale(this.egg.base).setAlpha(1);
     this.noLand = null; this.crumbleT = null;
     this.returnFeather();
+    this.pinch?.knock();
+    this.sprung = false; this.cause = null;
     this.trail.stop();
     this.current.restore();
     this.egg.setMood('idle');
@@ -894,6 +1083,8 @@ export default class GameScene extends Phaser.Scene {
     let msg = '';
     if (this.lesson() && this.throws < 2 && (this.state === 'idle' || this.state === 'charging')) {
       msg = this.hint();
+    } else if (this.feather?.high && !this.featherHeld && this.state !== 'settling' && !this.fluttered) {
+      msg = words('Let go on gold, then TAP\nin the air to reach it!', 'Let go on gold, then click\nor SPACE in the air!');
     } else if (this.feather && this.levelIndex < 2 && !this.featherHeld && (this.state === 'idle' || this.state === 'charging')) {
       msg = 'Let go on the orange\nto catch the feather!';
     } else if (this.coach && this.throws < 3) {

@@ -12,7 +12,12 @@ export const PERFECT = 0.38;      // a landing within this much of a nest's half
 export const NEST_HALF = 72;      // half-width of a nest at scale 1
 export const AIM_DROP = 24;       // aim this far above the nest's base line: where the landing test fires
 export const ICE_GRIP = 0.7;      // a slippery nest (levels only) holds only this much of its half-width
+export const FLUTTER = 170;       // a tap in the air adds this much upward speed: it stretches a short throw, and makes a
+                                  // long one longer (a stronger one could save every throw there is)
 export const kOf = (p) => 0.78 + 0.44 * p;
+// Each nest can have its gold spot somewhere else on the ring (`sweet`). The throw itself always works with the
+// power as if the spot were at POWER_CENTER.
+export const truePower = (p, sweet) => p - sweet + POWER_CENTER;
 
 // Longer hops fly longer.
 export const flightTime = (dx, dy) => Math.min(1.3, Math.max(0.75, Math.hypot(dx, dy) / 520));
@@ -32,14 +37,16 @@ export function landing(x, y, nestX, baseY, scale) {
 
 // Fly one throw between two still nests: the path, and how far off centre it lands (null = a miss).
 // from / to: { x, y (the nest's base line), scale, ice }. gust: wind the aim does not allow for.
-export function flight(from, to, wind, power, gust = 0) {
+// tap: seconds into the throw at which the egg flutters.
+export function flight(from, to, wind, power, gust = 0, tap = Infinity) {
   const x0 = from.x, y0 = from.y - 16 * from.scale;
   const T = flightTime(to.x - x0, to.y - y0);
   const v = aim(x0, y0, to.x, to.y, wind, T), k = kOf(power);
   let x = x0, y = y0, vx = v.x * k, vy = v.y * k;
   const path = [{ x, y }];
   const h = 0.008;
-  for (let t = 0; t < 3; t += h) {
+  for (let t = 0, tapped = false; t < 3; t += h) {
+    if (!tapped && t >= tap) { tapped = true; vy -= FLUTTER; }
     vx += (wind + gust) * h; vy += GRAVITY * h;
     x += vx * h; y += vy * h;
     path.push({ x, y });
@@ -72,6 +79,30 @@ export function featherSpot(from, to, wind = 0) {
   while (lo > 0.06 && works(lo - 0.005)) lo -= 0.005;
   while (hi < 0.99 && works(hi + 0.005)) hi += 0.005;
   return { ...spot, lo: +lo.toFixed(3), hi: +hi.toFixed(3) };
+}
+
+const HIGH_ROOM = 240;
+// A feather that hangs above the safe throw: a gold throw only reaches it with a flutter. It needs a short,
+// sideways hop onto a wide nest. room: how long (ms) the player has to tap, anywhere in the gold zone.
+export function highSpot(from, to, wind = 0) {
+  const powers = [-1, 0, 1].map((s) => POWER_CENTER + s * SWEET_HALF);
+  const gold = powers.map((p) => flight(from, to, wind, p).path);
+  const taps = [];
+  for (let t = 0.04; t < 0.8; t += 0.03) taps.push({ t, runs: powers.map((p) => flight(from, to, wind, p, 0, t)) });
+  let best = null;
+  for (const { t, runs } of taps) {
+    const { path, off } = runs[1];
+    if (off === null) continue;
+    for (let i = Math.floor(path.length * 0.6); i < path.length * 0.96; i += 3) {
+      const fx = path[i].x, fy = path[i].y - EGG_MIDDLE;
+      if (fx < 60 || fx > 660) continue;
+      const clear = Math.min(...gold.map((g) => near(g, fx, fy)));
+      if (clear < FEATHER_REACH + 5) continue;
+      const room = taps.filter((o) => o.runs.every((r) => r.off !== null && catches(r.path, fx, fy))).length * 30;
+      if (room >= HIGH_ROOM && (!best || clear > best.clear)) best = { x: Math.round(fx), y: Math.round(fy), power: POWER_CENTER, tap: +t.toFixed(2), room, clear, high: true };
+    }
+  }
+  return best;
 }
 
 function spotOn(from, to, wind, side) {

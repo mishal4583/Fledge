@@ -1,9 +1,11 @@
 // Nests have personalities: normal, flower (petals + pollen), bee (orbiting bees),
 // frozen (frost tint + slippery wiggle). Textures are 176x136, rim at y=48 → sprites at y+20.
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false } = {}) {
     this.scene = scene;
     this.plain = plain; // the shared wicker nest even where the world has its own
+    this.spring = spring; // a mushroom instead of a nest
+    this.sticky = honey;  // full of honey until the egg has pulled free
     this.baseX = x; this.baseY = y;
     this.scaleVal = scale;
     this.moving = moving;
@@ -30,8 +32,16 @@ export default class Nest {
     // the last nest of a level flies a little flag
     if (home) this.flag = scene.add.image(x + 70 * scale, y - 18 * scale, 'home_flag').setOrigin(0.5, 1).setDepth(4.9);
     this.flag?.setScale((142 * scale) / this.flag.height);
+    if (honey) this.honey = scene.add.image(x, y + 20, 'honey_drip').setDepth(7.05).setScale(scale);
     this.setWorld(world);
   }
+  // the egg has pulled itself out of the honey
+  pullFree() {
+    this.sticky = false;
+    this.scene.tweens.add({ targets: this.honey, alpha: 0.45, scaleY: this.scaleVal * 1.2, duration: 220, ease: 'Quad.easeOut' });
+    this.bounce();
+  }
+  squash(on) { this.front.setTexture(on ? 'mushroom_squash' : 'mushroom_rest'); }
   // The world decides what the nest is made of and what holds it up.
   setWorld(world) {
     const tex = this.scene.textures;
@@ -58,6 +68,7 @@ export default class Nest {
     const dry = this.crumbly && tex.exists('nestBackDry' + art);
     this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + art);
     this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + art);
+    if (this.spring) { this.back.setVisible(false); this.front.setTexture('mushroom_rest'); }
     this.back.clearTint(); this.front.clearTint();
     if (this.moon) { this.back.setTint(0xcdbcff); this.front.setTint(0xdcd0ff); }
     else if (this.crumbly && !dry) { this.back.setTint(0xb9a08a); this.front.setTint(0xc9ac92); }
@@ -110,6 +121,7 @@ export default class Nest {
     }
     const nx = this.xAt(t);
     this.back.x = nx; this.front.x = nx;
+    if (this.honey) this.honey.x = nx;
     if (this.tag) this.tag.x = nx;
     if (this.type === 'flower') {
       this.extras.forEach((p, i) => { p.x = nx + this.petalOff[i][0] * this.scaleVal; });
@@ -145,7 +157,7 @@ export default class Nest {
     this._recoilTween = this.scene.tweens.add({ targets: [this.back, this.front], y: this.baseY + 30, duration: 80, yoyo: true, ease: 'Sine.easeOut' });
   }
   fadeOut() {
-    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag].filter(Boolean);
+    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag, this.honey].filter(Boolean);
     this.scene.tweens.add({ targets: all, alpha: 0, duration: 350, onComplete: () => this.destroy() });
   }
   destroy() {
@@ -154,5 +166,6 @@ export default class Nest {
     if (this.tag) this.tag.destroy();
     if (this.branch) this.branch.destroy();
     this.flag?.destroy();
+    this.honey?.destroy();
   }
 }

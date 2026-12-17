@@ -32,7 +32,7 @@ export default class BootScene extends Phaser.Scene {
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl(); this.makePillar();
-    this.makeJourney();
+    this.makeJourney(); this.makeChase();
 
     // A late cloud load (slow SDK) must still reach the HUD.
     // (In a daily run the HUD shows today's best instead, which a late load never changes.)
@@ -86,6 +86,123 @@ export default class BootScene extends Phaser.Scene {
       c.fillStyle = '#e8492f'; c.strokeStyle = '#8a2415'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(20, 14); c.lineTo(74, 34); c.lineTo(20, 58); c.closePath(); c.fill(); c.stroke();
       c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(16, 10, 8, 0, Math.PI * 2); c.fill();
+    });
+  }
+  // Stand-ins for Pinch, his tricks and what he stole (art-src/chase/ replaces them).
+  makeChase() {
+    const face = (c, mood) => { // a raccoon's head around (0, 0), about 80 wide
+      this.disc(c, -28, -26, 13, 14, '#6f6a72', -0.4); this.disc(c, 28, -26, 13, 14, '#6f6a72', 0.4);
+      this.disc(c, -28, -25, 7, 8, '#e8b7a8', -0.4); this.disc(c, 28, -25, 7, 8, '#e8b7a8', 0.4);
+      this.disc(c, 0, 0, 40, 34, '#8d8890');
+      this.disc(c, -20, 2, 17, 12, '#3d3942', 0.35); this.disc(c, 20, 2, 17, 12, '#3d3942', -0.35);
+      this.disc(c, 0, 14, 18, 14, '#f1ebe4');
+      [-17, 17].forEach((x) => {
+        if (mood === 'hit') {
+          c.strokeStyle = '#ffffff'; c.lineWidth = 4; c.lineCap = 'round';
+          c.beginPath(); c.moveTo(x - 6, -5); c.lineTo(x + 6, 7); c.moveTo(x + 6, -5); c.lineTo(x - 6, 7); c.stroke();
+          return;
+        }
+        const r = mood === 'lunge' ? 10 : 8;
+        this.disc(c, x, 1, r, r, '#ffffff'); this.disc(c, x, mood === 'win' ? 2 : -2, 4.5, 4.5, '#1d1a20');
+      });
+      this.disc(c, 0, 8, 6, 4.5, '#2b2730');
+      c.strokeStyle = '#2b2730'; c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath();
+      if (mood === 'hit') c.arc(0, 24, 5, Math.PI, 0); else c.arc(0, 14, 9, 0.2, Math.PI - 0.2);
+      c.stroke();
+      c.strokeStyle = '#7a4a22'; c.lineWidth = 7; c.beginPath(); c.moveTo(-34, -18); c.quadraticCurveTo(0, -32, 34, -18); c.stroke();
+      [-13, 13].forEach((x) => { this.disc(c, x, -26, 11, 9, '#7a4a22'); this.disc(c, x, -26, 7, 5.5, '#bfe6f2'); });
+    };
+    const net = (c, x, y, angle) => {
+      c.save(); c.translate(x, y); c.rotate(angle);
+      c.strokeStyle = '#9a6a38'; c.lineWidth = 7; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -62); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(0, -86, 25, 27, 0, 0, Math.PI * 2); c.fill();
+      c.lineWidth = 6; c.stroke();
+      c.strokeStyle = 'rgba(120,110,90,0.7)'; c.lineWidth = 1.5;
+      [-12, 0, 12].forEach((d) => { c.beginPath(); c.moveTo(d, -110); c.lineTo(d, -62); c.moveTo(-23, -86 + d); c.lineTo(23, -86 + d); c.stroke(); });
+      c.restore();
+    };
+    [['pinch_fly', 'fly', 0.5], ['pinch_lunge', 'lunge', 0.12], ['pinch_hit', 'hit', 1.9], ['pinch_win', 'win', 0.25]].forEach(([key, mood, angle]) => {
+      this.tex(key, 240, 320, (c) => {
+        // balloon
+        this.disc(c, 120, 92, 82, 86, '#c9503f');
+        this.disc(c, 120, 92, 46, 86, '#f3e2bd'); this.disc(c, 120, 92, 17, 86, '#c9503f');
+        c.strokeStyle = '#7c2d22'; c.lineWidth = 5; c.beginPath(); c.ellipse(120, 92, 82, 86, 0, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#e0a93a'; c.strokeStyle = '#7a4a22'; c.lineWidth = 2.5;
+        c.save(); c.translate(72, 74); c.rotate(-0.2); c.fillRect(-13, -13, 26, 26); c.strokeRect(-13, -13, 26, 26); c.restore();
+        c.strokeStyle = '#7a4a22'; c.lineWidth = 3;
+        [[66, 154, 80, 246], [174, 154, 160, 246]].forEach(([a, b, d, e]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); });
+        net(c, 168, 236, angle);
+        c.save(); c.translate(120, 212); c.scale(0.95, 0.95); face(c, mood); c.restore();
+        c.strokeStyle = '#e0a93a'; c.lineWidth = 11; c.beginPath(); c.moveTo(92, 244); c.quadraticCurveTo(120, 256, 148, 244); c.stroke();
+        c.fillStyle = '#a8743c'; c.strokeStyle = '#5f3b18'; c.lineWidth = 4;
+        c.beginPath(); c.moveTo(72, 250); c.lineTo(168, 250); c.lineTo(156, 314); c.lineTo(84, 314); c.closePath(); c.fill(); c.stroke();
+        c.strokeStyle = '#d9a763'; c.lineWidth = 2.5;
+        [268, 286, 302].forEach((y) => { c.beginPath(); c.moveTo(80, y); c.lineTo(160, y); c.stroke(); });
+      });
+    });
+    this.tex('pinch_head', 96, 96, (c) => { c.translate(48, 54); face(c, 'fly'); });
+    this.tex('hive_swing', 192, 384, (c) => {
+      c.strokeStyle = '#8a5f32'; c.lineWidth = 8; c.beginPath(); c.moveTo(96, 0); c.lineTo(96, 232); c.stroke();
+      [[250, 40], [276, 58], [304, 64], [332, 54], [356, 34]].forEach(([y, r], i) => {
+        this.disc(c, 96, y, r, 19, i % 2 ? '#e9a92c' : '#f4c04a');
+        c.strokeStyle = '#8a5412'; c.lineWidth = 3; c.beginPath(); c.ellipse(96, y, r, 19, 0, 0.1, Math.PI - 0.1); c.stroke();
+      });
+      this.disc(c, 96, 312, 15, 17, '#4a2a0c');
+      [[38, 262], [156, 338]].forEach(([x, y]) => {
+        this.disc(c, x - 4, y - 9, 8, 6, 'rgba(255,255,255,0.85)'); this.disc(c, x, y, 12, 9, '#ffd23f');
+        c.fillStyle = '#3a2408'; c.fillRect(x - 4, y - 8, 4, 16); c.fillRect(x + 4, y - 7, 4, 14);
+      });
+    });
+    const mushroom = (c, top, half) => { // same foot, higher or flatter cap
+      c.fillStyle = '#f3e6c8'; c.fillRect(70, 80, 36, 44); this.disc(c, 88, 124, 22, 7, '#d9c79f');
+      c.fillStyle = '#e8562f'; c.strokeStyle = '#8a2415'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(88 - half, 92); c.quadraticCurveTo(88 - half, top, 88, top); c.quadraticCurveTo(88 + half, top, 88 + half, 92);
+      c.quadraticCurveTo(88, 106, 88 - half, 92); c.fill(); c.stroke();
+      [[0, 20, 13], [-42, 34, 10], [42, 34, 10]].forEach(([x, y, r]) => this.disc(c, 88 + x, top + y * ((92 - top) / 60), r, r * 0.72, '#fff3d8'));
+      [58, 120].forEach((x) => this.triangle(c, [x - 9, 130, x, 108, x + 9, 130], '#6fa52c'));
+    };
+    this.tex('mushroom_rest', 176, 136, (c) => mushroom(c, 34, 74));
+    this.tex('mushroom_squash', 176, 136, (c) => mushroom(c, 62, 84));
+    this.tex('honey_drip', 176, 136, (c) => {
+      c.fillStyle = '#f5ad1c'; c.strokeStyle = '#a8630a'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(14, 46); c.quadraticCurveTo(88, 66, 162, 46);
+      [[150, 84], [126, 70], [108, 106], [86, 76], [62, 98], [40, 72], [22, 82]].forEach(([x, y]) => { c.quadraticCurveTo(x + 12, y + 8, x, y); c.quadraticCurveTo(x - 8, y - 4, x - 10, 72); });
+      c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(255,245,200,0.85)'; c.lineWidth = 4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(34, 58); c.quadraticCurveTo(88, 72, 126, 62); c.stroke();
+    });
+    this.tex('acorn_gold', 96, 96, (c) => {
+      c.translate(48, 50); c.rotate(0.25);
+      c.fillStyle = '#ffcf3a'; c.strokeStyle = '#8a4f12'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(-25, -10); c.quadraticCurveTo(-24, 24, 0, 40); c.quadraticCurveTo(24, 24, 25, -10); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#b5762a'; c.beginPath(); c.ellipse(0, -14, 31, 17, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -30); c.lineTo(3, -40); c.stroke();
+      this.disc(c, -10, 8, 5, 11, 'rgba(255,255,255,0.75)', 0.2);
+    });
+    this.tex('net_throw', 128, 128, (c) => {
+      this.disc(c, 64, 64, 50, 50, 'rgba(255,250,235,0.5)');
+      c.strokeStyle = 'rgba(110,90,60,0.8)'; c.lineWidth = 3;
+      for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4; c.beginPath(); c.moveTo(64 - Math.cos(a) * 50, 64 - Math.sin(a) * 50); c.lineTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); c.stroke(); }
+      [18, 34].forEach((r) => { c.beginPath(); c.arc(64, 64, r, 0, Math.PI * 2); c.stroke(); });
+      c.strokeStyle = '#9a6a38'; c.lineWidth = 8; c.beginPath(); c.arc(64, 64, 50, 0, Math.PI * 2); c.stroke();
+      [0, 1, 2, 3].forEach((i) => this.disc(c, 64 + Math.cos(i * 1.571 + 0.78) * 50, 64 + Math.sin(i * 1.571 + 0.78) * 50, 9, 9, '#d9822b'));
+    });
+    this.tex('cage', 160, 200, (c) => {
+      c.strokeStyle = '#8a5a2b'; c.lineWidth = 8; c.lineCap = 'round';
+      c.beginPath(); c.arc(80, 18, 11, 0, Math.PI * 2); c.stroke();
+      [-60, -30, 0, 30, 60].forEach((d) => { c.beginPath(); c.moveTo(80, 32); c.quadraticCurveTo(80 + d * 1.1, 46, 80 + d, 96); c.lineTo(80 + d, 180); c.stroke(); });
+      c.lineWidth = 10; [98, 182].forEach((y) => { c.beginPath(); c.ellipse(80, y, 62, 9, 0, 0, Math.PI * 2); c.stroke(); });
+    });
+    this.tex('chick_meadow', 128, 128, (c) => {
+      this.disc(c, 46, 120, 11, 5, '#e08a2a'); this.disc(c, 82, 120, 11, 5, '#e08a2a');
+      this.disc(c, 18, 66, 10, 19, '#7fb83a', -0.7); this.disc(c, 110, 66, 10, 19, '#7fb83a', 0.7);
+      this.disc(c, 64, 70, 48, 48, '#a4d65e'); this.disc(c, 64, 86, 29, 27, '#e9f5c8');
+      [46, 82].forEach((x) => { this.disc(c, x, 60, 8, 9, '#2b2420'); this.disc(c, x + 2.5, 56.5, 3, 3, '#ffffff'); });
+      this.triangle(c, [55, 68, 73, 68, 64, 80], '#f0a43c');
+      for (let i = 0; i < 6; i++) this.disc(c, 64 + Math.cos(i * 1.047) * 10, 18 + Math.sin(i * 1.047) * 10, 7, 7, '#ffffff');
+      this.disc(c, 64, 18, 6, 6, '#ffc93a');
     });
   }
   makeSky() {

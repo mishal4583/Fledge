@@ -5,9 +5,15 @@ import { GAME_W } from '../utils/Constants.js';
 //   patrol: flies across. Wait for it to pass.
 //   leap:   jumps up from below; a glow warns where it is coming from.
 //   drop:   hangs overhead, shakes, then falls. Only the falling one hurts.
+// Two more, which are not a world's creature:
+//   swing:  a beehive on a rope, swinging through the middle of the throw.
+//   toss:   Pinch throws a net across, after winding up. side: 1 = from the right.
+export const HIVE = { key: 'hive_swing', kind: 'swing', rx: 48, ry: 52 };
+export const NET = { key: 'net_throw', kind: 'toss', rx: 46, ry: 46 };
+const ROPE = 300, SWING = 0.46;
 export default class Threat {
   // from = the nest the egg sits in, to = the nest it is aiming for
-  constructor(scene, def, from, to, speed, phase, t) {
+  constructor(scene, def, from, to, speed, phase, t, side = 1) {
     this.def = def; this.speed = speed; this.phase = phase;
     this.top = to.baseY; this.bottom = from.baseY;
     this.x = Phaser.Math.Clamp((from.baseX + to.baseX) / 2, 150, GAME_W - 150);
@@ -16,6 +22,15 @@ export default class Threat {
     this.mark = def.kind === 'leap'
       ? scene.add.image(this.x, this.bottom + 90, 'dot').setDepth(7.4).setTint(def.mark).setVisible(false) : null;
     this.live = true;
+    this.side = side;
+    if (def.kind === 'swing' || def.kind === 'toss') {
+      this.x = (from.baseX + to.baseX) / 2;
+      this.mid = (this.top + this.bottom) / 2 - 118; // where the egg is halfway through its throw
+    }
+    if (def.kind === 'swing') this.sprite.setOrigin(0.5, 0).setScale(ROPE / (this.sprite.height * 0.775));
+    if (def.kind === 'swing') this.mark = scene.add.rectangle(this.x, this.mid - ROPE + 4, 7, 900, 0x6b7a35).setOrigin(0.5, 1).setDepth(4); // the vine it hangs from
+    if (def.kind === 'toss') this.sprite.setDisplaySize(104, 104);
+    this.cx = this.x; this.cy = this.mid;
     this.update(t);
   }
   update(t) {
@@ -29,6 +44,23 @@ export default class Threat {
         const beat = Math.sin(t * 16);
         s.setScale(1 - beat * 0.04, 1 + beat * 0.08).setAngle(Math.cos(a) * 6);
       }
+      return;
+    }
+    if (d.kind === 'swing') {
+      const a = Math.sin(t * this.speed + this.phase) * SWING;
+      s.setPosition(this.x, this.mid - ROPE).setRotation(-a);
+      this.cx = this.x + Math.sin(a) * ROPE; this.cy = this.mid - ROPE + Math.cos(a) * ROPE;
+      return;
+    }
+    if (d.kind === 'toss') {
+      const u = (((t * this.speed) / 2.9 + this.phase / (Math.PI * 2)) % 1 + 1) % 1;
+      const k = (u - 0.66) / 0.34;
+      this.live = k >= 0;
+      s.setVisible(u > 0.48); // winding up beside him, then away
+      const start = this.side > 0 ? 610 : 110, end = this.side > 0 ? -90 : 810;
+      s.x = this.live ? start + (end - start) * k : start + Math.sin(t * 50) * 6;
+      s.y = this.mid + 20 - (this.live ? Math.sin(Math.PI * k) * 60 : 0);
+      s.rotation = t * (this.live ? 9 : 2);
       return;
     }
     const period = 3.6 - this.speed * 0.6;
@@ -60,6 +92,7 @@ export default class Threat {
   }
   hits(x, y) {
     if (!this.live) return false;
+    if (this.def.kind === 'swing') return ((x - this.cx) / this.def.rx) ** 2 + ((y - this.cy) / this.def.ry) ** 2 < 1;
     return ((x - this.sprite.x) / this.def.rx) ** 2 + ((y - this.sprite.y) / this.def.ry) ** 2 < 1;
   }
   leave() {

@@ -80,6 +80,9 @@ export default class AudioManager {
     src.start(t0); src.stop(t0 + dur + 0.1);
   }
   pop() { this.tone({ freq: 520, end: 880, dur: 0.08, type: 'triangle', vol: 0.12 }); }
+  danger() { this.tone({ freq: 130, end: 80, dur: 0.12, type: 'triangle', vol: 0.16 }); }
+  boing() { this.tone({ freq: 180, end: 620, dur: 0.22, type: 'sine', vol: 0.14 }); }
+  flap() { this.noise({ dur: 0.12, vol: 0.08, from: 1400, to: 700 }); }
   whoosh() { this.noise({ dur: 0.28, vol: 0.07, from: 500, to: 2200 }); }
   // Every landing sings a random solfege note — chains become little melodies.
   land() {

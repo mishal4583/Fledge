@@ -100,6 +100,10 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.setMood('fly');
     this.scene.tweens.add({ targets: this, scaleX: 0.82 * this.base, scaleY: 1.18 * this.base, duration: 110, yoyo: true });
   }
+  // the flutter: a quick stretch, like a wingbeat
+  flap() {
+    this.scene.tweens.add({ targets: this, scaleX: 1.28 * this.base, scaleY: 0.82 * this.base, duration: 80, yoyo: true, repeat: 1, onComplete: () => this.setScale(this.base) });
+  }
   step(dt, windAx, g) {
     // Semi-implicit Euler — velocity first, then position: stable under gravity.
     this.vx += windAx * dt;

@@ -38,6 +38,9 @@ export default class LevelResults {
     this.farBar = ui.add.graphics();
     this.farNote = label(ui, mid, 478, '', 30, GOLD);
     top.add([this.far, this.farBar, this.farNote]);
+    // won: how many of the three, and how to get the rest, so an empty one reads as something still to win
+    this.note = label(ui, mid, 502, '', 27, GOLD);
+    top.add(this.note);
 
     panel(ui, top, mid, 628, 600, 132, 'wood');
     this.birdTxt = label(ui, mid + 40, 600, '', 32);
@@ -79,13 +82,14 @@ export default class LevelResults {
     const i = this.index;
     this.won = won;
     const name = 'LEVEL ' + (i + 1);
-    this.title.setText(won ? name + ' COMPLETE!' : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'pinch' ? 'PINCH GOT THE EGG!' : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
     if (this.title.width > 540) this.title.setScale(540 / this.title.width);
 
+    const mask = won ? Save.feathers(i) : 0; // feathers are kept, so one won on an earlier try counts here too
     this.feathers.forEach(({ pic, under }, k) => {
       pic.setVisible(won); under.setVisible(won);
       if (!won) return;
-      const has = (r.mask & (1 << k)) !== 0;
+      const has = (mask & (1 << k)) !== 0;
       pic.setTexture(has ? 'feather_full' : 'feather_empty');
       const size = (k === 1 ? 170 : 144) / Math.max(pic.width, pic.height);
       this.ui.tweens.killTweensOf(pic);
@@ -94,14 +98,25 @@ export default class LevelResults {
         pic.setScale(0);
         this.ui.tweens.add({ targets: pic, scale: size, delay: 200 + k * 220, duration: 380, ease: 'Back.easeOut' });
       }
-      under.setText(['HOME', 'FEATHER', `PERFECT ${Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : CREAM);
+      under.setText(['HOME', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : CREAM);
     });
+    this.note.setVisible(won);
+    if (won) {
+      const caught = (mask & 2) !== 0, perfect = (mask & 4) !== 0;
+      this.note.setText(caught && perfect ? 'ALL 3 FEATHERS!'
+        : !caught && !perfect ? 'Play again to win the other two'
+          : !caught ? 'Play again to catch the floating one'
+            : `Play again for ${r.wanted} perfect landing${r.wanted > 1 ? 's' : ''}`).setScale(1);
+      if (this.note.width > 470) this.note.setScale(470 / this.note.width); // clear of the corner leaves
+    }
     this.far.setVisible(!won); this.farBar.setVisible(!won); this.farNote.setVisible(!won);
     if (!won) {
-      this.far.setText(`${r.landed} OF ${r.total} NESTS`);
-      this.ui.drawBar(this.farBar, 150, 404, 420, 32, r.landed / r.total, 0xc8f0a8);
-      const left = r.total - r.landed;
-      this.farNote.setText(left === 1 ? 'ONE NEST FROM HOME' : left + ' NESTS FROM HOME');
+      const [have, need] = r.boss ? [r.hits, r.boss] : [r.landed, r.total];
+      this.far.setText(r.boss ? `${have} OF ${need} HITS` : `${have} OF ${need} NESTS`);
+      this.ui.drawBar(this.farBar, 150, 404, 420, 32, Math.min(1, have / need), 0xc8f0a8);
+      const left = need - have;
+      this.farNote.setText(r.boss ? (left > 0 ? `${left} MORE PERFECT${left > 1 ? 'S' : ''} TO BEAT PINCH` : 'PINCH WAS BEATEN. SO CLOSE!')
+        : left === 1 ? 'ONE NEST FROM HOME' : left + ' NESTS FROM HOME');
     }
 
     this.next.txt.setText(!won ? 'TRY AGAIN' : i + 1 < LEVELS.length ? 'NEXT LEVEL' : 'ALL LEVELS');
