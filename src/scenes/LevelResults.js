@@ -104,9 +104,8 @@ export default class LevelResults {
     if (won) {
       const caught = (mask & 2) !== 0, perfect = (mask & 4) !== 0;
       this.note.setText(caught && perfect ? 'ALL 3 FEATHERS!'
-        : !caught && !perfect ? 'Play again to win the other two'
-          : !caught ? 'Play again to catch the floating one'
-            : `Play again for ${r.wanted} perfect landing${r.wanted > 1 ? 's' : ''}`).setScale(1);
+        : !caught ? `Play again! The feather floats at nest ${r.feather}`
+          : `Play again for ${r.wanted} perfect landing${r.wanted > 1 ? 's' : ''}`).setScale(1);
       if (this.note.width > 470) this.note.setScale(470 / this.note.width); // clear of the corner leaves
     }
     this.far.setVisible(!won); this.farBar.setVisible(!won); this.farNote.setVisible(!won);

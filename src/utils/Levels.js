@@ -51,7 +51,7 @@ const MEADOW = [
     hop(470, 270, GOLD), hop(230, 270), hop(510, 270, hive(1.9)), hop(330, 270)],
     'Beehive! Throw when\nit swings away', { teach: true }),
   level(4, 1.04, [hop(220, 260, SPRING), hop(480, 440), hop(250, 270, GOLD), hop(520, 280, SPRING), hop(260, 460), hop(430, 260, F),
-    hop(190, 290, GOLD), hop(460, 280, hive(1.9)), hop(220, 280, SPRING), hop(500, 480), hop(230, 290, GOLD), hop(480, 280)],
+    hop(190, 290, GOLD), hop(460, 280, hive(1.9)), hop(220, 280, SPRING), hop(500, 480), hop(330, 260, GOLD), hop(170, 270)],
     'Land on a mushroom:\nit throws you higher!', { teach: true }),
   level(3, 1.07, [hop(200, 270), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, hive(1.9)), hop(500, 280), hop(250, 280, owl(1.2)), hop(520, 280, GOLD),
     hop(280, 280, hive(2.1)), hop(490, 280), hop(200, 280, owl(1.4)), hop(470, 280), hop(260, 270)],
@@ -228,12 +228,28 @@ export function layout(index) {
     if (h.feather) {
       const spot = (h.high ? highSpot : featherSpot)(prev, nest, h.wind || 0);
       // keep the feather's mark on the ring, whichever way the gold spot has moved
-      if (spot?.hi) nest.sweet = Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(nest.sweet, POWER_CENTER + 0.96 - spot.hi));
+      if (spot?.hi) nest.sweet = onRing(nest.sweet, spot);
       // rise: how far above the nest it is thrown from, so it stays right after a harder nest was chosen
       if (spot) feather = { ...spot, rise: spot.y - prev.y, hop: i };
     }
     prev = nest;
     return nest;
   });
+  if (feather) {
+    const after = Math.max(feather.hop, l.boss ? l.boss.loop : 0);
+    [true, false].some((quiet) => nests.some((n, i) => i > after && (n.again = secondChance(nests[i - 1], n, quiet))));
+  }
   return { ...l, start: { ...START, scale: l.scale }, nests, feather };
+}
+
+const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(sweet, POWER_CENTER + 0.96 - spot.hi));
+
+// A missed feather hangs once more (in a boss level, once a round) over the next nest with room for it, a quiet one if there is any.
+// This is that nest as it is then: wide, not slippery, and with the feather's place in `spot`. Or null.
+const BUSY = ['move', 'creature', 'gust', 'fade', 'hive', 'net', 'acorn', 'spring', 'choice'], LIVELY = ['home', 'honey', 'crumble', 'gold'];
+export function secondChance(prev, n, quiet) {
+  if (BUSY.some((k) => n[k]) || (quiet && LIVELY.some((k) => n[k])) || ['move', 'choice', 'crumble', 'spring'].some((k) => prev[k])) return null;
+  const to = { ...n, scale: Math.max(n.scale, FEATHER_SCALE), ice: false, plain: n.plain || n.ice };
+  const spot = featherSpot(prev, to, n.wind || 0);
+  return spot && { ...to, sweet: onRing(n.sweet, spot), spot: { ...spot, rise: spot.y - prev.y } };
 }

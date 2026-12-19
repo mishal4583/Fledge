@@ -569,7 +569,8 @@ export default class UIScene extends Phaser.Scene {
   fillBird(txt, bar, icon, [x, y, w, h]) {
     const next = Save.nextBird;
     if (!next) {
-      txt.setText('ALL BIRDS HATCHED!');
+      txt.setText('ALL BIRDS HATCHED!').setY(y - 10); // no bar to leave room for
+      if (w > 300) txt.setX(GAME_W / 2); // nor a picture
       bar.clear(); icon.setVisible(false);
       return;
     }

@@ -12,7 +12,7 @@ import Backdrop from '../objects/Backdrop.js';
 import { view, pauseSpot, hudInset, onLayout } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, FLUTTER, kOf, truePower, flightTime, aim, landing } from '../utils/Throw.js';
-import { layout, LEVELS, PER_WORLD, CHOICE_RISE, CHOICE_SCALE, FLUTTER_FROM } from '../utils/Levels.js';
+import { layout, secondChance, LEVELS, PER_WORLD, CHOICE_RISE, CHOICE_SCALE, FLUTTER_FROM } from '../utils/Levels.js';
 
 const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed in it
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
@@ -110,6 +110,8 @@ export default class GameScene extends Phaser.Scene {
     this.makePinch();
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
+    this.markPic = this.add.image(0, 0, 'feather_gold').setDepth(9.1).setVisible(false); // sits by the orange mark
+    this.markPic.setScale(46 / this.markPic.height);
     this.camY = this.desiredScroll();
     this.cameras.main.scrollY = this.camY;
 
@@ -233,7 +235,8 @@ export default class GameScene extends Phaser.Scene {
   lesson() { return !!this.level && (!!this.level.teach || (this.level.step === 0 && this.level.world >= 2)); }
 
   spawnLevelNext() {
-    const i = this.landed, h = this.hopAt(i);
+    const i = this.landed, next = this.hopAt(i);
+    const h = next.again && !this.featherGot ? next.again : next; // the feather was missed: here it is again
     const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: (this.levelIndex + i) * 1.7 } : null;
     const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : 'normal';
     const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey });
@@ -261,6 +264,7 @@ export default class GameScene extends Phaser.Scene {
       this.threat = new Threat(this, NET, this.current, n, h.net * (1 + this.hits * 0.12), -this.clock * h.net * (1 + this.hits * 0.12) * 2.166, this.clock, side);
     }
     if (this.level.feather?.hop === i) this.hangFeather(this.level.feather);
+    else if (h.spot) this.hangFeather(h.spot);
     return n;
   }
 
@@ -269,7 +273,12 @@ export default class GameScene extends Phaser.Scene {
     const { nests, boss } = this.level;
     if (!boss) return nests[i];
     const last = nests.length - 1, home = nests[last];
-    if (this.hits >= boss.hits) return { ...home, x: this.current.baseX < GAME_W / 2 ? 500 : 220 };
+    if (this.hits >= boss.hits) {
+      const { baseX, baseY, scaleVal } = this.current;
+      const to = { ...home, x: baseX + (baseX < GAME_W / 2 ? 190 : -190), y: baseY - home.gap };
+      // beaten early: a feather still missing hangs over the home nest
+      return { ...to, again: secondChance({ x: baseX, y: baseY, scale: scaleVal }, to) };
+    }
     if (i < last) return nests[i];
     return nests[boss.loop + ((i - last) % (last - boss.loop))];
   }
@@ -393,19 +402,26 @@ export default class GameScene extends Phaser.Scene {
   // far above whichever nest it is thrown from.
   hangFeather({ x, rise, lo, hi, high }) {
     const y = this.current.baseY + rise;
-    const glow = this.add.image(x, y, 'dot').setDepth(5.4).setScale(3.4).setTint(0xffe9a8).setAlpha(0.6);
+    // it must not pass for one of the drifting leaves: it shines, and it says what it wants
+    const rays = this.add.star(x, y, 10, 44, 84, 0xfff6c8, 0.75).setDepth(5.3);
+    const glow = this.add.image(x, y, 'dot').setDepth(5.4).setScale(3.4).setTint(0xffd23f).setAlpha(0.9);
     const pic = this.add.image(x, y, 'feather_gold').setDepth(5.5);
-    pic.setScale(76 / Math.max(pic.width, pic.height));
+    const tag = this.add.text(x, y - 100, 'CATCH ME!', { fontFamily: FONT, fontSize: '32px', fontStyle: '800', color: '#ffe08a' })
+      .setOrigin(0.5).setDepth(8).setStroke('#57703f', 7);
+    pic.setScale(104 / Math.max(pic.width, pic.height));
+    this.tweens.add({ targets: rays, angle: 360, duration: 9000, repeat: -1 });
+    this.tweens.add({ targets: rays, scale: 1.15, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: tag, y: y - 108, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: pic, y: y - 6, angle: { from: -8, to: 8 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.tweens.add({ targets: glow, alpha: 0.25, scale: 4.2, duration: 700, yoyo: true, repeat: -1 });
-    this.feather = { x, y, pic, glow, lo, hi, high };
+    this.tweens.add({ targets: glow, alpha: 0.6, scale: 4.2, duration: 700, yoyo: true, repeat: -1 });
+    this.feather = { x, y, pic, parts: [rays, glow, pic, tag], lo, hi, high };
   }
 
   catchFeather() {
     const f = this.feather;
     if (!f || this.featherHeld || Math.hypot(this.egg.x - f.x, this.egg.y - EGG_MIDDLE - f.y) >= FEATHER_REACH) return;
     this.featherHeld = true;
-    f.pic.setVisible(false); f.glow.setVisible(false);
+    f.parts.forEach((o) => o.setVisible(false));
     this.burst(f.x, f.y, false, 0xffe9a8);
     this.audio.lucky();
   }
@@ -414,15 +430,14 @@ export default class GameScene extends Phaser.Scene {
   returnFeather() {
     if (!this.featherHeld) return;
     this.featherHeld = false;
-    this.feather?.pic.setVisible(true);
-    this.feather?.glow.setVisible(true);
+    this.feather?.parts.forEach((o) => o.setVisible(true));
   }
 
   dropFeather() {
     if (!this.feather) return;
-    const { pic, glow } = this.feather;
-    this.tweens.killTweensOf([pic, glow]);
-    this.tweens.add({ targets: [pic, glow], alpha: 0, duration: 300, onComplete: () => { pic.destroy(); glow.destroy(); } });
+    const { parts } = this.feather;
+    this.tweens.killTweensOf(parts);
+    this.tweens.add({ targets: parts, alpha: 0, duration: 300, onComplete: () => parts.forEach((o) => o.destroy()) });
     this.feather = null;
   }
 
@@ -443,7 +458,10 @@ export default class GameScene extends Phaser.Scene {
       this.popup(n.x, n.baseY - 200, 'FEATHER!', '#ffd76a', 40);
       this.audio.golden();
     }
-    if (this.level.feather?.hop === this.landed - 1) this.dropFeather();
+    if (this.feather && !this.featherGot && !n.home && this.level.nests.some((h, i) => h.again && (this.level.boss || i >= this.landed))) {
+      this.banner(300, 'MISSED! THE FEATHER WILL BE BACK', '#ffe08a', 36);
+    }
+    this.dropFeather();
     if (perfect && golden) this.popup(n.x, n.baseY - 90, 'PERFECT ×2', '#ffd76a', 34);
     if (n.star) this.popup(n.x, n.baseY - 120, '★ +1 PERFECT', '#ffd76a', 34);
     this.report();
@@ -461,7 +479,7 @@ export default class GameScene extends Phaser.Scene {
     Save.levelWon(i, mask);
     if (flock) Save.reachWorld(l.world); // finishing a world wins its egg
     Save.flush();
-    this.registry.set('result', { mask, landed: this.landed, total: l.nests.length, perfects: this.perfects, wanted: l.perfect });
+    this.registry.set('result', { mask, landed: this.landed, total: l.nests.length, perfects: this.perfects, wanted: l.perfect, feather: (l.feather?.hop ?? 0) + 1 });
     const all = i === LEVELS.length - 1;
     this.banner(330, all ? 'JOURNEY COMPLETE!' : flock ? this.world.name + ' COMPLETE!' : 'HOME!', '#ffe08a', flock ? 62 : 90);
     this.audio.milestone(5);
@@ -672,6 +690,7 @@ export default class GameScene extends Phaser.Scene {
         if (this.egg.y > this.camY + view.h + 120) this.gameOver();
       }
     }
+    if (this.state !== 'charging') this.markPic.setVisible(false);
     this.egg.tick(dt);
     this.placeBuddy(t);
     this.updateCoach();
@@ -725,7 +744,12 @@ export default class GameScene extends Phaser.Scene {
     };
     if (showGold && this.level) mark(gold - this.sweetHalf, gold + this.sweetHalf, 0xffdf8a);
     const shift = gold - POWER_CENTER;
-    if (this.feather && !this.featherHeld && !this.feather.high) mark(this.feather.lo + shift, this.feather.hi + shift, 0xff8a1f);
+    const f = this.feather;
+    if (f && !this.featherHeld && !f.high) {
+      mark(f.lo + shift, f.hi + shift, 0xff8a1f);
+      const a = -Math.PI / 2 + ((f.lo + f.hi) / 2 + shift) * Math.PI * 2;
+      this.markPic.setPosition(x + Math.cos(a) * 110, y + Math.sin(a) * 110).setVisible(true);
+    }
     // Short preview: only the launch direction, the rest stays uncertain.
     const T = this.computeT(), v = this.aimVelocity(T), k = kOf(truePower(p, gold));
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
@@ -1095,11 +1119,11 @@ export default class GameScene extends Phaser.Scene {
 
   updateCoach() {
     let msg = '';
-    if (this.lesson() && this.throws < 2 && (this.state === 'idle' || this.state === 'charging')) {
+    if (this.lesson() && this.throws < 2 && !this.feather && (this.state === 'idle' || this.state === 'charging')) {
       msg = this.hint();
     } else if (this.feather?.high && !this.featherHeld && this.state !== 'settling' && !this.fluttered) {
       msg = words('Let go on gold, then TAP\nin the air to reach it!', 'Let go on gold, then click\nor SPACE in the air!');
-    } else if (this.feather && this.levelIndex < 2 && !this.featherHeld && (this.state === 'idle' || this.state === 'charging')) {
+    } else if (this.feather && !this.feather.high && !this.featherHeld && (this.state === 'idle' || this.state === 'charging')) {
       msg = 'Let go on the orange\nto catch the feather!';
     } else if (this.coach && this.throws < 3) {
       if (this.state === 'charging') msg = 'RELEASE when the ring\nglows gold!';
