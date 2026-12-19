@@ -53,15 +53,15 @@ export const WORLDS = [
   {
     id: 'autumn', name: 'AUTUMN', egg: 'egg_autumn', art: '', look: LOOK_WARM, windy: 0.12, types: [0.15, 0.27, 0.27],
     stump: 0x9a6038, shade: 0xffd2a6,
-    ambient: { tex: 'leaf', tints: [0xff9a3c, 0xe8622c, 0xffc24a], count: 16, vx: [-30, 30], vy: [40, 80], spin: 130, sway: 26, scale: [0.7, 1.3], alpha: 0.9 },
-    burst: { tex: 'leaf', tint: 0xff8a2c, dust: 0xffd27a }, trail: 0xff9a3c, halo: null,
+    ambient: { tex: 'leaf_pale', tints: [0xff9a3c, 0xe8622c, 0xffc24a], count: 16, vx: [-30, 30], vy: [40, 80], spin: 130, sway: 26, scale: [0.7, 1.3], alpha: 0.9 },
+    burst: { tex: 'leaf_pale', tint: 0xff8a2c, dust: 0xffd27a }, trail: 0xff9a3c, halo: null,
     threat: { key: 'threat_autumn', kind: 'patrol', rx: 46, ry: 40, flap: true, hint: 'Wait for the crow to pass!' },
     sound: { from: 1100, to: 500, wave: 'triangle', pitch: 0.9, cutoff: 600, gain: 0.022, chirps: true },
   },
   {
     id: 'rain', name: 'STORM', egg: 'egg_rain', art: '', look: LOOK_GREY, windy: 0.18, rain: true, types: [0, 0, 0],
     stump: 0x78827c, shade: 0xbccbd2,
-    ambient: { tex: 'leaf', tints: [0x9cc090], count: 5, vx: [-60, -20], vy: [60, 110], spin: 160, sway: 30, scale: [0.6, 1], alpha: 0.8 },
+    ambient: { tex: 'leaf_pale', tints: [0x9cc090], count: 5, vx: [-60, -20], vy: [60, 110], spin: 160, sway: 30, scale: [0.6, 1], alpha: 0.8 },
     burst: { tex: 'dot', tint: 0x9cc8ee, dust: 0xdfeaff }, trail: 0xfff06a, halo: 0xe8f0ff,
     threat: { key: 'threat_rain', kind: 'patrol', rx: 50, ry: 36, hint: 'Let the storm cloud drift by!' },
     sound: { from: 900, to: 1600, wave: 'sine', pitch: 1, cutoff: 2400, gain: 0.035, chirps: false },
@@ -79,4 +79,9 @@ export const WORLDS = [
 export const worldIndexAt = (start, stage) => (start + stage) % WORLDS.length;
 export const dailyStartWorld = (day) => day % WORLDS.length;
 // Art is optional: fall back to the meadow picture (or the drawn stand-in) until a file exists.
+// An egg shown large: its big picture once that has arrived. tall: the height of the egg's small picture on screen.
+export function bigEgg(scene, x, y, key, tall) {
+  const t = scene.textures, k = t.exists(key) ? key : 'egg', img = scene.add.image(x, y, t.exists(k + '_big') ? k + '_big' : k);
+  return img.setScale(tall / img.height);
+}
 export const pickTex = (textures, key, fallback) => (textures.exists(key) ? key : fallback);

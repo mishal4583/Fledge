@@ -572,9 +572,15 @@ export default class GameScene extends Phaser.Scene {
     return false;
   }
 
+  springSoon(ms) {
+    this.state = 'settling';
+    this.time.delayedCall(ms, () => this.springUp());
+  }
+
   // A mushroom throws the egg on by itself, straight into the next nest.
   springUp() {
     if (this.state !== 'settling') return;
+    this.stopHop();
     const T = this.computeT(), v = this.aimVelocity(T), m = this.current;
     this.sprung = true; this.fluttered = false;
     this.noLand = null; this.crossed = false; this.missRatio = null;
@@ -595,9 +601,15 @@ export default class GameScene extends Phaser.Scene {
     return aim(this.egg.x, this.egg.y, this.targetNest.xAt(this.clock + T), this.targetNest.baseY, this.wind, T);
   }
 
+  // a lucky hop still in the air must not go on moving the egg once it is thrown
+  stopHop() {
+    if (!this.hopTween) return;
+    this.hopTween.stop(); this.hopTween = null;
+    this.egg.y = this.current.baseY - 16 * this.current.scaleVal;
+  }
+
   launch() {
-    // a lucky hop still in the air must not go on moving the egg once it is thrown
-    if (this.hopTween) { this.hopTween.stop(); this.hopTween = null; this.egg.y = this.current.baseY - 16 * this.current.scaleVal; }
+    this.stopHop();
     const T = this.computeT();
     const v = this.aimVelocity(T);
     let power = truePower(this.power, this.sweet);
@@ -769,6 +781,7 @@ export default class GameScene extends Phaser.Scene {
     this.current.bounce();
     this.audio.land();
     this.burst(this.current.x, this.current.baseY - 10, false, 0xffffff);
+    if (this.current.spring) { this.springSoon(220); return; }
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
 
@@ -853,7 +866,7 @@ export default class GameScene extends Phaser.Scene {
     if (newStage) this.stageBanner(this.landed / STAGE_NESTS + 1);
     if (hatched >= 0) this.hatch(hatched, n);
     this.moveBuddy();
-    if (n.spring) { this.time.delayedCall(150, () => this.springUp()); return; }
+    if (n.spring) { this.springSoon(150); return; }
     if (n.sticky) this.popup(n.x, n.baseY - 60, 'STICKY!', '#ffe08a', 34);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
@@ -1058,6 +1071,7 @@ export default class GameScene extends Phaser.Scene {
     this.inputLockUntil = this.time.now + 450;
     this.burst(this.current.x, this.current.baseY - 10, true, 0xffe9a8);
     this.audio.golden();
+    if (this.current.spring) this.springSoon(500); // you never throw from a mushroom yourself
   }
 
   // ---- first-throw coaching ----

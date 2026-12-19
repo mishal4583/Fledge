@@ -375,7 +375,7 @@ export default class UIScene extends Phaser.Scene {
     for (let i = this.birdsAtStart; i < Save.birds; i++) out.push({ title: 'NEW BIRD!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 });
     eggList().forEach((e) => {
       if (e.open && !this.eggsAtStart.has(e.name)) {
-        out.push({ title: 'NEW EGG!', name: e.name, tex: this.textures.exists(e.tex) ? e.tex : 'egg', tint: e.tint, size: 300 });
+        out.push({ title: 'NEW EGG!', name: e.name, tex: [e.tex + '_big', e.tex, 'egg_big'].find((k) => this.textures.exists(k)) || 'egg', tint: e.tint, size: 300 });
       }
     });
     nestList().forEach((e) => {

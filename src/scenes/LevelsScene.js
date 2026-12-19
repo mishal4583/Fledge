@@ -71,7 +71,7 @@ export default class LevelsScene extends ScreenScene {
     const c = this.add.container(at.x, at.y);
     parent.add(c);
     const boss = !!LEVELS[index].boss && this.textures.exists('node_boss');
-    const state = !open ? 'locked' : current ? 'current' : done ? 'done' : boss ? 'boss' : 'open';
+    const state = boss ? 'boss' : !open ? 'locked' : current ? 'current' : done ? 'done' : 'open';
     // the world's last level stands out
     if (index % PER_WORLD === PER_WORLD - 1 && this.textures.exists('node_wreath')) c.add(this.add.image(0, 0, 'node_wreath').setDisplaySize(168, 168));
     if (this.textures.exists('node_' + state)) c.add(this.add.image(0, 0, 'node_' + state).setDisplaySize(NODE + 8, NODE + 8));

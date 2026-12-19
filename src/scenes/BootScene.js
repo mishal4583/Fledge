@@ -163,8 +163,11 @@ export default class BootScene extends Phaser.Scene {
       [[0, 20, 13], [-42, 34, 10], [42, 34, 10]].forEach(([x, y, r]) => this.disc(c, 88 + x, top + y * ((92 - top) / 60), r, r * 0.72, '#fff3d8'));
       [58, 120].forEach((x) => this.triangle(c, [x - 9, 130, x, 108, x + 9, 130], '#6fa52c'));
     };
-    this.tex('mushroom_rest', 176, 136, (c) => mushroom(c, 34, 74));
-    this.tex('mushroom_squash', 176, 136, (c) => mushroom(c, 62, 84));
+    ['', '_front'].forEach((part) => {
+      this.tex('mushroom_rest' + part, 176, 136, (c) => mushroom(c, 34, 74));
+      this.tex('mushroom_squash' + part, 176, 136, (c) => mushroom(c, 62, 84));
+    });
+    this.tex('vine', 48, 384, (c) => { c.fillStyle = '#6b7a35'; c.fillRect(20, 0, 8, 384); });
     this.tex('honey_drip', 176, 136, (c) => {
       c.fillStyle = '#f5ad1c'; c.strokeStyle = '#a8630a'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(14, 46); c.quadraticCurveTo(88, 66, 162, 46);
@@ -367,7 +370,7 @@ export default class BootScene extends Phaser.Scene {
     });
   }
   makeBits() {
-    this.tex('leaf', 40, 26, (c) => {
+    ['leaf', 'leaf_pale'].forEach((key) => this.tex(key, 40, 26, (c) => {
       c.translate(20, 13); c.rotate(0.5);
       const g = c.createLinearGradient(-16, 0, 16, 0);
       g.addColorStop(0, '#a4c87e'); g.addColorStop(1, '#6f9c54');
@@ -375,7 +378,7 @@ export default class BootScene extends Phaser.Scene {
       c.beginPath(); c.ellipse(0, 0, 15, 7, 0, 0, Math.PI * 2); c.fill();
       c.strokeStyle = 'rgba(79,138,85,0.7)'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(-13, 0); c.lineTo(13, 0); c.stroke();
-    });
+    }));
     this.tex('feather', 24, 32, (c) => {
       c.translate(12, 16); c.rotate(0.3);
       c.fillStyle = 'rgba(255,244,230,0.95)';

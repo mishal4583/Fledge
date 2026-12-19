@@ -17,12 +17,16 @@ export default class Nest {
     if (type === 'flower') {
       this.petalOff = [[-52, -6, -0.7], [52, -6, 0.7], [-30, -20, -0.2], [30, -20, 0.2]];
       this.petalOff.forEach(([ox, oy, rot]) => {
-        const p = scene.add.image(x + ox * scale, y + oy * scale, 'petal').setDepth(7.1).setScale(scale * 1.2).setRotation(rot);
+        const p = scene.add.image(x + ox * scale, y + oy * scale, 'petal').setDepth(7.1).setRotation(rot);
+        p.setScale((28 / p.height) * scale);
         this.extras.push(p);
       });
     }
     if (type === 'bee') {
-      for (let i = 0; i < 2; i++) this.extras.push(scene.add.image(x, y, 'bee').setDepth(7.1).setScale(scale));
+      for (let i = 0; i < 2; i++) {
+        const b = scene.add.image(x, y, 'bee').setDepth(7.1);
+        this.extras.push(b.setScale((42 / b.height) * scale));
+      }
     }
     if (bonus > 1 || tag) {
       this.tag = scene.add.text(x, y - 60 * scale - 24, tag || '+' + bonus, {
@@ -41,7 +45,11 @@ export default class Nest {
     this.scene.tweens.add({ targets: this.honey, alpha: 0.45, scaleY: this.scaleVal * 1.2, duration: 220, ease: 'Quad.easeOut' });
     this.bounce();
   }
-  squash(on) { this.front.setTexture(on ? 'mushroom_squash' : 'mushroom_rest'); }
+  // a mushroom has a dent for the egg: the whole cap is behind it, the near side of the dent in front
+  squash(on) {
+    const key = on ? 'mushroom_squash' : 'mushroom_rest';
+    this.back.setTexture(key); this.front.setTexture(key + '_front');
+  }
   // The world decides what the nest is made of and what holds it up.
   setWorld(world) {
     const tex = this.scene.textures;
@@ -68,7 +76,7 @@ export default class Nest {
     const dry = this.crumbly && tex.exists('nestBackDry' + art);
     this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + art);
     this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + art);
-    if (this.spring) { this.back.setVisible(false); this.front.setTexture('mushroom_rest'); }
+    if (this.spring) this.squash(false);
     this.back.clearTint(); this.front.clearTint();
     if (this.moon) { this.back.setTint(0xcdbcff); this.front.setTint(0xdcd0ff); }
     else if (this.crumbly && !dry) { this.back.setTint(0xb9a08a); this.front.setTint(0xc9ac92); }
@@ -138,7 +146,7 @@ export default class Nest {
   // Returns particle tint + whether landing is slippery.
   landFx() {
     if (this.type === 'flower') {
-      this.scene.tweens.add({ targets: this.extras, scale: this.scaleVal * 1.6, duration: 140, yoyo: true, ease: 'Sine.easeOut' });
+      this.scene.tweens.add({ targets: this.extras, scale: (38 / this.extras[0].height) * this.scaleVal, duration: 140, yoyo: true, ease: 'Sine.easeOut' });
       return { tint: 0xf2b8c6, slippery: false };
     }
     if (this.type === 'frozen') return { tint: 0xcfe8ff, slippery: true };

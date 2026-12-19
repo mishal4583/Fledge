@@ -3,7 +3,7 @@
 // collections.
 import { GAME_W, BIRDS } from '../utils/Constants.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
-import { WORLDS, dailyStartWorld, pickTex } from '../utils/Worlds.js';
+import { WORLDS, dailyStartWorld, bigEgg } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { LEVELS } from '../utils/Levels.js';
@@ -27,7 +27,7 @@ export default class MenuScene extends ScreenScene {
     const egg = chosenEgg();
     const bird = Save.companion >= 0 ? Save.companion : Save.birds - 1; // the latest one, until you choose
     const perch = this.add.container(bird >= 0 ? 296 : mid, 372);
-    const shell = this.add.image(0, -24, pickTex(this.textures, egg.tex, 'egg')).setScale(1.9).setTint(egg.tint);
+    const shell = bigEgg(this, 0, -24, egg.tex, 152).setTint(egg.tint);
     const suffix = nestList()[Save.nestPick].suffix;
     const worn = suffix && this.have('nestBack' + suffix) ? suffix : '';
     perch.add([this.add.image(0, 46, 'nestBack' + worn).setScale(1.5), shell, this.add.image(0, 46, 'nestFront' + worn).setScale(1.5)]);
@@ -83,7 +83,7 @@ export default class MenuScene extends ScreenScene {
     };
     tile(140, 'BIRDS', this.add.image(0, -22, 'bird' + Math.min(1, BIRDS.length - 1)).setDisplaySize(104, 104), Save.birds > Save.seenBirds,
       () => this.go('Birds'));
-    tile(mid, 'EGGS', this.add.image(0, -22, pickTex(this.textures, egg.tex, 'egg')).setScale(1.15).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
+    tile(mid, 'EGGS', bigEgg(this, 0, -22, egg.tex, 92).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
       () => this.go('Eggs'));
     tile(580, 'LEVELS', this.add.image(0, -22, icon(this, 'map')).setScale(1.05), false, () => this.go('Levels'));
 

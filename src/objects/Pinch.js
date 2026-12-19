@@ -2,7 +2,7 @@
 //   climb: rises behind the egg. Throw promptly and he stays back; wait and he arrives; a perfect shoves him down.
 //   boss:  hovers beside the climb, throws nets (Threat 'toss'), and snatches at an egg that sits still too long.
 // He only ever grabs an egg that is sitting in a nest, never one in the air.
-const TALL = 236;          // how tall he is drawn
+const TALL = 262;          // how tall he is drawn
 const HEAD_START = 430;    // the furthest he trails below the nest: still in sight, so the threat is never a surprise
 const REACH = 46;          // his net this close below the nest = caught
 const NEAR = 210;          // the egg gets scared

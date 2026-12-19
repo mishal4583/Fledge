@@ -1,5 +1,5 @@
 // Every egg and every nest there is: pick one you own, or see how to get the rest.
-import { pickTex } from '../utils/Worlds.js';
+import { bigEgg } from '../utils/Worlds.js';
 import { Save } from '../utils/SaveStore.js';
 import { eggList, chosenEgg, chooseEgg, nestList } from '../utils/Eggs.js';
 import { label, panel, icon, INK } from '../utils/Ui.js';
@@ -34,7 +34,7 @@ export default class EggsScene extends ScreenScene {
 
     panel(this, show, 360, 268, 380, 240, 'wood', { sprigs: true });
     const worn = this.nestArt(home.suffix);
-    const shell = this.add.image(360, 236, pickTex(this.textures, egg.tex, 'egg')).setScale(2).setTint(egg.tint);
+    const shell = bigEgg(this, 360, 236, egg.tex, 160).setTint(egg.tint);
     show.add([this.add.image(360, 318, 'nestBack' + worn).setScale(1.5), shell, this.add.image(360, 318, 'nestFront' + worn).setScale(1.5)]);
     this.tweens.add({ targets: shell, y: 226, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
@@ -67,7 +67,7 @@ export default class EggsScene extends ScreenScene {
       });
       const pic = nests
         ? this.add.image(0, i ? 0 : -18, 'nestBack' + this.nestArt(e.suffix)).setScale(i ? 1.1 : 0.95)
-        : this.add.image(0, i ? 0 : -14, pickTex(this.textures, e.tex, 'egg')).setScale(i ? 1.15 : 0.9).setTint(e.tint);
+        : bigEgg(this, 0, i ? 0 : -14, e.tex, i ? 92 : 72).setTint(e.tint);
       cell.c.add(pic);
       if (!i) cell.c.add(label(this, 0, h / 2 - 24, 'AUTO', 28, INK));
       if (!e.open) {

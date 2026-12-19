@@ -28,7 +28,7 @@ export default class Threat {
       this.mid = (this.top + this.bottom) / 2 - 118; // where the egg is halfway through its throw
     }
     if (def.kind === 'swing') this.sprite.setOrigin(0.5, 0).setScale(ROPE / (this.sprite.height * 0.775));
-    if (def.kind === 'swing') this.mark = scene.add.rectangle(this.x, this.mid - ROPE + 4, 7, 900, 0x6b7a35).setOrigin(0.5, 1).setDepth(4); // the vine it hangs from
+    if (def.kind === 'swing') this.mark = scene.add.tileSprite(this.x, this.mid - ROPE + 4, 48, 1152, 'vine').setOrigin(0.5, 1).setDepth(7.4); // the vine it hangs from
     if (def.kind === 'toss') this.sprite.setDisplaySize(104, 104);
     this.cx = this.x; this.cy = this.mid;
     this.update(t);

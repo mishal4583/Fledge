@@ -48,7 +48,7 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - The **level path** screen (one world a page) replaces the map tile; the worlds map is reached from it.
 - Save: `jm` (feathers per level, bit mask 1/2/4) and `jf` (level, failed tries). Older saves load unchanged.
 - `node tools/check-levels.mjs` checks every throw can be landed, the feather can be caught and the fairness rules hold, and ranks difficulty (timing hazards need a playthrough). Run it after editing levels. `node tools/win-rates.mjs` has simulated players of four kinds play the real game and gives a first-try win rate per level.
-- Art (optional): feathers, level stones and home flag, prompt in `CODEX-JOURNEY-PROMPT.md`; Pinch and the Meadow obstacles, prompt in `CODEX-CHALLENGE-PROMPT.md`.
+- Art (optional): feathers, level stones and home flag, prompt in `CODEX-JOURNEY-PROMPT.md`; Pinch and the Meadow obstacles, prompt in `CODEX-CHALLENGE-PROMPT.md` (all painted; `tools/make-art.py` lines up Pinch's four frames on his basket and splits the mushrooms at the dent, so the egg sits in it).
 
 ## Worlds, stages and difficulty (always fair)
 A run is a chain of stages of 6 landed nests, and each stage is a world with its own sky, egg shell, nests, perch, particles, landing sound and creature (`utils/Worlds.js`). Order: Meadow, Waterfall, Desert, Ice Land, Volcano, Autumn, Storm, Night, then round again. The daily run starts at a different world each day. Difficulty follows nests landed, never the world or the score.
