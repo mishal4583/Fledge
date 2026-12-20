@@ -5,7 +5,7 @@ import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG } from '../utils/Designs.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
-import Threat, { HIVE, NET, TONGUE } from '../objects/Threat.js';
+import Threat, { HIVE, NET, TONGUE, SHOTS } from '../objects/Threat.js';
 import Villain from '../objects/Villain.js';
 import Flood from '../objects/Flood.js';
 import { villainOf } from '../utils/Villains.js';
@@ -23,6 +23,7 @@ const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed 
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
 // After this many failed tries at a level the game quietly eases off: slower ring, wider gold zone.
 const EASE_AFTER = 3;
+const SWIRL = 0.12;     // how far a sand whirl drives the gold spot, either way
 const GUST_BLOWS = 1.5; // seconds a gust lasts
 const GUST_CALM = 2.2;  // and the lull after it, longer once the game eases off
 const MOON_ON = 2.4;    // seconds a moon nest stays
@@ -56,6 +57,7 @@ export default class GameScene extends Phaser.Scene {
     this.moonOn = ease ? MOON_ON + 0.8 : MOON_ON;
     this.gust = null; this.gustNow = 0;
     this.sweet = POWER_CENTER;      // where this throw's gold spot sits on the ring
+    this.swirl = null;              // a sand whirl: the spot drifts to and fro
     this.flutterOn = this.level !== null && this.levelIndex >= FLUTTER_FROM;
     this.fluttered = false; this.sprung = false;
     this.villain = null; this.flood = null; this.hits = 0; this.cause = null; this.rides = 0; this.dropping = false;
@@ -247,10 +249,11 @@ export default class GameScene extends Phaser.Scene {
     const h = next.again && !this.featherGot ? next.again : next; // the feather was missed: here it is again
     const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: (this.levelIndex + i) * 1.7 } : null;
     const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : 'normal';
-    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey, bubble: h.bubble });
+    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey, frost: h.frost, bubble: h.bubble });
     n.icy = !!h.ice; n.home = h.home;
     if (h.home && isReunion(this.level.step)) this.family.seat(n);
     this.sweet = h.sweet;
+    this.setSwirl(h);
     if (h.acorn) this.hangAcorn(n);
     if (h.crumble) n.setCrumbly();
     if (h.fade) n.setMoon(this.clock, this.moonOn);
@@ -260,6 +263,7 @@ export default class GameScene extends Phaser.Scene {
       hard.icy = !!h.ice; hard.star = true;
       this.choiceNests = [n, hard];
     }
+    if (h.fake) this.choiceNests = [n, this.spawnNest(h.fake, y, { scale: h.scale, fake: true })]; // one of the two is a trick
     this.wind = h.wind || 0;
     this.gust = h.gust ? { a: h.gust, t0: this.clock } : null;
     this.gustNow = 0;
@@ -268,16 +272,30 @@ export default class GameScene extends Phaser.Scene {
     this.nextGolden = !!h.gold;
     if (h.creature) this.threat = new Threat(this, this.world.threat, this.current, n, h.creature, i * 2.1, this.clock);
     if (h.hive) this.threat = new Threat(this, HIVE, this.current, n, h.hive, i * 2.1, this.clock);
-    const thrown = h.net || h.tongue;
+    const thrown = h.net || h.tongue || h.shot;
     if (thrown) { // what the thief throws across: quicker with every hit he has taken
       const side = (this.current.baseX + n.baseX) / 2 < GAME_W / 2 ? 1 : -1; // the side he hovers on
       const speed = thrown * (1 + this.hits * 0.12);
-      this.threat = new Threat(this, h.net ? NET : TONGUE, this.current, n, speed, -this.clock * speed * 2.166, this.clock, side);
+      this.threat = new Threat(this, h.net ? NET : h.tongue ? TONGUE : SHOTS[this.villain.who.id], this.current, n, speed, -this.clock * speed * 2.166, this.clock, side);
     }
     if (this.level.feather?.hop === i) this.hangFeather(this.level.feather);
     else if (h.spot) this.hangFeather(h.spot);
     return n;
   }
+
+  // A sand whirl round the nest you throw from: the gold spot drifts along the ring, also while you hold.
+  setSwirl(h) {
+    const old = this.swirl;
+    if (old) this.tweens.add({ targets: old.pic, alpha: 0, duration: 250, onComplete: () => old.pic.destroy() });
+    this.swirl = null;
+    if (!h.swirl) return;
+    const { baseX, baseY, scaleVal } = this.current;
+    const pic = this.add.image(baseX, baseY + 96 * scaleVal, 'sand_whirl').setDepth(4.6);
+    pic.setScale((230 * scaleVal) / pic.height);
+    this.swirl = { mid: h.sweet, speed: h.swirl, phase: this.landed * 2.1, pic, size: pic.scale };
+  }
+
+  sweetAt(t) { const s = this.swirl; return s ? s.mid + Math.sin(t * s.speed + s.phase) * SWIRL : this.sweet; }
 
   // The hop to come. A boss level goes round its course until the thief is beaten, and only then leads home.
   hopAt(i) {
@@ -300,7 +318,7 @@ export default class GameScene extends Phaser.Scene {
     const l = this.level;
     if (!l || (!l.chase && !l.boss && !l.flood)) return;
     const loot = isStolen(l) ? lostTex(this, this.worldIdx) : null, ease = this.ease ? 0.75 : 1;
-    if (l.flood) this.flood = new Flood(this, { ...l.flood, ease });
+    if (l.flood) this.flood = new Flood(this, { ...l.flood, ease, key: this.world.id === 'volcano' ? 'lava' : 'flood' });
     if (l.chase || l.boss || l.flood.rider) {
       this.villain = new Villain(this, villainOf(this.worldIdx), { mode: l.boss ? 'boss' : l.chase ? 'climb' : 'ride', ...(l.chase || {}), ease, loot });
     }
@@ -319,7 +337,7 @@ export default class GameScene extends Phaser.Scene {
     }
     const sitting = this.state === 'idle' || this.state === 'charging' || this.state === 'riding';
     const wet = f?.update(dt, t, sitting), taken = v?.update(dt, t, sitting); // the water first: he may be sitting on it
-    if (wet) { this.flood.splash(this.egg.x); this.grabbed('SPLASH!', l.flood.rider ? 'villain' : 'flood'); }
+    if (wet) { this.flood.splash(this.egg.x); this.grabbed(this.world.id === 'volcano' ? 'TOO HOT!' : 'SPLASH!', l.flood.rider ? 'villain' : 'flood'); }
     else if (taken) this.grabbed();
     else if (sitting) {
       if (v?.near || f?.near) this.egg.setMood('scared');
@@ -627,11 +645,13 @@ export default class GameScene extends Phaser.Scene {
     // be able to launch() if it's delivered while paused or right as resume catches up.
     if (this.registry.get('state') !== 'playing') return;
     if (this.state !== 'charging') return;
-    if (this.current.sticky) { // honey: the first pull only frees the egg
+    if (this.current.sticky) { // honey: the first pull only frees the egg; ice takes two
       this.cancelCharge();
       this.current.pullFree();
-      this.popup(this.current.x, this.current.baseY - 110, 'FREE!', '#ffe08a', 40);
-      this.audio.lucky();
+      const free = !this.current.sticky;
+      this.popup(this.current.x, this.current.baseY - 110, free ? 'FREE!' : 'CRACK!', this.current.frost ? '#dff1ff' : '#ffe08a', 40);
+      if (this.current.frost) { this.audio.crack(); this.burst(this.current.x, this.current.baseY, free, 0xdff1ff); }
+      if (free) this.audio.lucky();
       return;
     }
     this.launch();
@@ -751,6 +771,11 @@ export default class GameScene extends Phaser.Scene {
     this.updateCrumble(dt, t);
     this.updateGust();
     this.updateVillain(dt, t);
+    if (this.swirl) {
+      const { pic, size } = this.swirl;
+      pic.setScale(size * (1 + Math.sin(t * 9) * 0.08), size).setX(this.current.x + Math.sin(t * 5) * 5);
+      if (this.state === 'idle' || this.state === 'charging') this.sweet = this.sweetAt(t);
+    }
 
     if (this.state === 'idle' || this.state === 'charging') {
       this.egg.x = this.current.x;
@@ -877,6 +902,7 @@ export default class GameScene extends Phaser.Scene {
       const off = landing(this.egg.x, this.egg.y, n.x, n.baseY, n.scaleVal);
       if (off === null) continue;
       if (n === this.current) this.onLandBack();
+      else if (n.fake) this.tricked(n);
       else if (n.icy && off > n.halfWidth * this.grip) {
         // on ice only the middle holds: still on its way in, it flies on; past the middle, it slips off
         if (this.egg.vx * (this.egg.x - n.x) < 0) continue;
@@ -884,6 +910,21 @@ export default class GameScene extends Phaser.Scene {
       } else this.onLand(n, off);
       return;
     }
+  }
+
+  // The wrong one of two nests: it falls apart, and is not there for the next try.
+  tricked(n) {
+    this.noLand = 'all';
+    this.crossed = true; this.missRatio = null;
+    this.egg.vx *= 0.15; this.egg.vy = 40;
+    this.egg.setMood('scared');
+    this.popup(n.x, n.baseY - 70, 'FAKE NEST!', '#ffb95e', 48);
+    this.burst(n.x, n.baseY, false, 0xa9713f);
+    this.audio.lucky();
+    this.targetNest = this.choiceNests.find((c) => c !== n);
+    this.choiceNests = null;
+    this.nests = this.nests.filter((c) => c !== n);
+    n.fadeOut();
   }
 
   slip(n, off) {
@@ -998,7 +1039,7 @@ export default class GameScene extends Phaser.Scene {
     this.moveBuddy();
     if (n.spring) { this.springSoon(150); return; }
     if (n.bubble) { this.startRide(); return; }
-    if (n.sticky) this.popup(n.x, n.baseY - 60, 'STICKY!', '#ffe08a', 34);
+    if (n.sticky) this.popup(n.x, n.baseY - 60, n.frost ? 'FROZEN!' : 'STICKY!', n.frost ? '#dff1ff' : '#ffe08a', 34);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
 

@@ -33,7 +33,7 @@ export default class BootScene extends Phaser.Scene {
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl(); this.makePillar();
-    this.makeJourney(); this.makeChase(); this.makeWaterfall(); this.makeStory();
+    this.makeJourney(); this.makeChase(); this.makeWaterfall(); this.makeThieves(); this.makeStory();
 
     // A late cloud load (slow SDK) must still reach the HUD.
     // (In a daily run the HUD shows today's best instead, which a late load never changes.)
@@ -309,23 +309,79 @@ export default class BootScene extends Phaser.Scene {
       this.disc(c, 82, 70, 30, 17, 'rgba(255,255,255,0.9)', -0.7); this.disc(c, 182, 186, 12, 8, 'rgba(255,255,255,0.8)', -0.7);
     });
     const crest = (x, w) => 46 + Math.sin((x / w) * Math.PI * 8) * 15 + Math.sin((x / w) * Math.PI * 4 + 1) * 9;
-    this.tex('flood', 1024, 320, (c, w, h) => {
+    [['flood', '#ffffff', '#bff4f8', '#6fe3ee', '#34b9cf', '#1f9fb8'], ['lava', '#fff0a0', '#ffd27a', '#ff8a1f', '#e04a0c', '#941c05']].forEach(([key, foam, edge, ...deep]) => this.tex(key, 1024, 320, (c, w, h) => {
       const body = (down) => { c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, crest(x, w) + down); c.lineTo(w, h); c.closePath(); };
       const g = c.createLinearGradient(0, 30, 0, h);
-      g.addColorStop(0, '#6fe3ee'); g.addColorStop(0.45, '#34b9cf'); g.addColorStop(1, '#1f9fb8');
-      body(0); c.fillStyle = '#ffffff'; c.fill();
-      body(15); c.fillStyle = '#bff4f8'; c.fill();
+      g.addColorStop(0, deep[0]); g.addColorStop(0.45, deep[1]); g.addColorStop(1, deep[2]);
+      body(0); c.fillStyle = foam; c.fill();
+      body(15); c.fillStyle = edge; c.fill();
       body(26); c.fillStyle = g; c.fill();
-      for (let i = 0; i < 16; i++) this.disc(c, 32 + i * 64, crest(32 + i * 64, w) + 8, 15 + (i % 3) * 4, 11, '#ffffff');
+      for (let i = 0; i < 16; i++) this.disc(c, 32 + i * 64, crest(32 + i * 64, w) + 8, 15 + (i % 3) * 4, 11, foam);
       c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 7; c.lineCap = 'round';
       [[90, 130, 120], [420, 170, 150], [760, 125, 110], [230, 225, 90], [600, 245, 120]].forEach(([x, y, l]) => { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - 14, x + l, y); c.stroke(); });
-    });
-    this.tex('spout', 128, 256, (c, w, h) => { // a jet of water, repeats downwards
+    }));
+    // a jet that repeats downwards: of water, sand, ice or lava
+    [['spout', '#8fe9f2', '#3fbfd4'], ['sand', '#f2cf86', '#c9862e'], ['icefall', '#dff2ff', '#8fc4ec'], ['lavajet', '#ffb028', '#d93a08']].forEach(([key, light, dark]) => this.tex(key, 128, 256, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, w, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.25, '#8fe9f2'); g.addColorStop(0.7, '#3fbfd4'); g.addColorStop(1, 'rgba(255,255,255,0.75)');
+      g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.25, light); g.addColorStop(0.7, dark); g.addColorStop(1, 'rgba(255,255,255,0.75)');
       c.fillStyle = g; c.fillRect(8, 0, w - 16, h);
       c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 6; c.lineCap = 'round';
       [[34, 20, 96], [62, 120, 90], [90, 40, 70], [48, 176, 56], [80, 150, 70]].forEach(([x, y, l]) => { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + l); c.stroke(); });
+    }));
+  }
+  // Plain stand-ins for the thieves of the later worlds and what they throw (painted over like Gulp's), and the
+  // obstacles that have no painted picture yet.
+  makeThieves() {
+    [['dusty', 449, '#e8a860', '#fff0d0'], ['grumble', 448, '#a9cdf0', '#eef7ff'], ['sizzle', 381, '#4a3a3c', '#e8b088'], ['snatch', 350, '#2c3350', '#f4f2ea']].forEach(([id, h, body, belly]) => {
+      const eyes = (c, x, y, r, mood) => [-1, 1].forEach((s) => {
+        this.disc(c, x + s * r * 1.25, y, r, r, '#ffffff');
+        this.disc(c, x + s * r * 1.25, y - (mood === 'win' ? -r * 0.2 : r * 0.3), r * 0.5, mood === 'hit' ? r * 0.15 : r * 0.5, '#1b1b22');
+      });
+      ['fly', 'lunge', 'hit', 'win'].forEach((mood) => this.tex(`${id}_${mood}`, 360, h, (c) => {
+        this.disc(c, 180, h - 34, 150, 30, 'rgba(90,60,40,0.8)');
+        this.disc(c, 180, h * 0.66, 112, h * 0.27, body); this.disc(c, 180, h * 0.7, 70, h * 0.2, belly);
+        this.disc(c, 180, h * 0.32, 96, h * 0.22, body);
+        const up = mood === 'lunge' ? h * 0.2 : h * 0.62;
+        this.disc(c, 62, up, 24, 28, body); this.disc(c, 298, up, 24, 28, body);
+        eyes(c, 180, h * 0.29, 26, mood);
+        this.disc(c, 180, h * 0.42, mood === 'lunge' ? 30 : 22, mood === 'lunge' ? 18 : 6, '#7a2f3a');
+      }));
+      this.tex(id + '_head', 128, 128, (c) => { this.disc(c, 64, 64, 58, 54, body); eyes(c, 64, 54, 17, 'fly'); this.disc(c, 64, 92, 20, 6, '#7a2f3a'); });
+    });
+    [['dusty', '#4f9a3c'], ['grumble', '#f2f8ff'], ['sizzle', '#ff7a1a'], ['snatch', '#8a9a3a']].forEach(([id, fill]) => this.tex(id + '_throw', 176, 176, (c) => {
+      this.disc(c, 88, 88, 80, 80, 'rgba(60,40,30,0.55)'); this.disc(c, 88, 88, 73, 73, fill); this.disc(c, 64, 60, 22, 14, 'rgba(255,255,255,0.6)', -0.6);
+    }));
+    // a whirl of sand: bands that get narrower towards the foot
+    this.tex('sand_whirl', 192, 288, (c) => {
+      for (let i = 0; i < 9; i++) {
+        const u = i / 8, y = 34 + u * 226, r = 88 - u * 66, x = 96 + Math.sin(i * 1.9) * 9;
+        this.disc(c, x, y, r, 19 - u * 7, i % 2 ? 'rgba(214,150,66,0.8)' : 'rgba(244,200,112,0.85)');
+        c.strokeStyle = 'rgba(255,242,196,0.9)'; c.lineWidth = 4; c.lineCap = 'round';
+        c.beginPath(); c.ellipse(x, y, r * 0.9, 14 - u * 5, 0, 0.3, 2.5); c.stroke();
+      }
+    });
+    // ice over the front of a nest, whole and cracked (the nest's own size and place)
+    [['ice_block', []], ['ice_block_cracked', [[[60, 50], [74, 76], [62, 96], [78, 122]], [[118, 48], [104, 70], [120, 88], [110, 118]], [[74, 76], [104, 70]]]]].forEach(([key, cracks]) => this.tex(key, 176, 136, (c) => {
+      const g = c.createLinearGradient(0, 36, 0, 132);
+      g.addColorStop(0, 'rgba(236,250,255,0.94)'); g.addColorStop(0.5, 'rgba(160,214,246,0.8)'); g.addColorStop(1, 'rgba(96,170,226,0.86)');
+      c.beginPath(); [[10, 52], [34, 40], [62, 47], [90, 38], [120, 46], [146, 40], [166, 54], [158, 94], [128, 126], [88, 132], [48, 126], [18, 94]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+      c.fillStyle = g; c.fill(); c.strokeStyle = '#5fa6da'; c.lineWidth = 4; c.lineJoin = 'round'; c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 5; c.lineCap = 'round';
+      [[[30, 62], [46, 54]], [[34, 80], [64, 60]], [[128, 108], [144, 86]]].forEach(([a, b]) => { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); });
+      for (const [style, w] of [['#3f83bd', 7], ['#ffffff', 4]]) {
+        c.strokeStyle = style; c.lineWidth = w;
+        cracks.forEach((l) => { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); });
+      }
+    }));
+    // what gives a false nest away: the magpie's buttons and one of his feathers
+    this.tex('fake_mark', 176, 136, (c) => {
+      c.save(); c.translate(134, 40); c.rotate(0.5);
+      this.disc(c, 0, -8, 11, 38, '#1c2136'); this.disc(c, 1, -14, 7, 29, '#3f6fd0'); this.disc(c, -2, -28, 4, 12, '#ffffff');
+      c.restore();
+      [[52, 88, 19, '#d8372c', '#8c1c16'], [98, 100, 17, '#f2b632', '#9a6510']].forEach(([x, y, r, fill, edge]) => {
+        this.disc(c, x, y, r + 3, r + 3, edge); this.disc(c, x, y, r, r, fill); this.disc(c, x - 5, y - 8, 7, 4, 'rgba(255,255,255,0.75)', -0.5);
+        [[-4, -4], [4, -4], [-4, 4], [4, 4]].forEach(([a, b]) => this.disc(c, x + a, y + b, 2.6, 2.6, edge));
+      });
     });
   }
   makeSky() {

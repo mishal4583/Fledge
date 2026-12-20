@@ -1,5 +1,6 @@
 // An egg thief (see utils/Villains.js). What he can do:
 //   climb: rises behind the egg. Throw promptly and he stays back; wait and he arrives; a perfect shoves him down.
+//          With `dash` he dawdles, shakes himself and then races, over and over (just as fast on the whole).
 //   boss:  hovers beside the climb and throws something across it (a Threat). One with little patience also
 //          snatches at an egg that sits still too long.
 //   ride:  sits on the rising water (Flood), which does the chasing for him.
@@ -8,14 +9,16 @@ const HEAD_START = 430;    // the furthest he trails below the nest: still in si
 const REACH = 46;          // his net this close below the nest = caught
 const NEAR = 210;          // the egg gets scared
 const HURRY = 620;         // how fast he closes up when the egg has got far ahead
+const DASH = { every: 3.6, from: 2.6, slow: 0.45, fast: 2.43 }; // seconds of his round, and how much of his speed
 const WARNING = 1.3;       // for how long he shakes his net before he snatches
 
 export default class Villain {
   // loot: the picture of an egg he has stolen, which he keeps in his cage or bubble
-  constructor(scene, who, { mode, speed = 0, push = 0, ease = 1, loot = null }) {
+  constructor(scene, who, { mode, speed = 0, push = 0, dash = false, ease = 1, loot = null }) {
     this.scene = scene; this.who = who; this.mode = mode;
     this.speed = speed * ease; this.push = push; this.patience = (who.patience ?? Infinity) / ease;
     this.tall = who.tall;
+    this.dash = dash; this.racing = 0; // 0: dawdling, 1: about to race, 2: racing
     this.awake = false;
     this.top = scene.current.baseY + 900; // of his net, in the world
     this.x = 360; this.stun = 0; this.sat = 0; this.side = 1; this.beat = 0;
@@ -55,12 +58,12 @@ export default class Villain {
       const from = s.current, to = s.targetNest;
       this.side = (from.baseX + to.baseX) / 2 < 360 ? 1 : -1; // on the side with more room
       this.x += ((this.side > 0 ? 720 - (this.who.edge ?? 84) : this.who.edge ?? 84) - this.x) * ease;
-      this.top += ((from.baseY + to.baseY) / 2 - 98 - this.tall * this.who.mouth - this.top) * ease; // level with what he throws
+      this.top += ((from.baseY + to.baseY) / 2 - 98 - (this.who.lift ?? 0) - this.tall * this.who.mouth - this.top) * ease; // level with what he throws
       this.sat = sitting && !this.stun && s.throws > 0 ? this.sat + dt : 0; // time to read before the first throw
       caught = this.sat > this.patience;
     } else {
       this.x += (s.current.x - this.x) * ease;
-      if (!this.stun) this.top -= (this.gap > HEAD_START ? HURRY : this.speed) * dt;
+      if (!this.stun) this.top -= (this.gap > HEAD_START ? HURRY : this.speed * this.pace(dt)) * dt;
       if (!sitting) this.top = Math.max(this.top, s.current.baseY + REACH + 30); // waits for the egg to settle
       caught = sitting && !this.stun && this.gap <= REACH;
     }
@@ -73,13 +76,23 @@ export default class Villain {
     return caught;
   }
 
+  // how much of his speed he makes just now
+  pace(dt) {
+    if (!this.dash) return 1;
+    this.round = ((this.round ?? 0) + dt) % DASH.every;
+    const was = this.racing;
+    this.racing = this.round >= DASH.from ? 2 : this.round >= DASH.from - 0.6 ? 1 : 0;
+    if (this.racing === 2 && was !== 2 && this.gap < HEAD_START - 20) this.scene.audio.whoosh();
+    return this.racing === 2 ? DASH.fast : DASH.slow;
+  }
+
   draw(t) {
-    const shake = this.near ? Math.sin(t * 38) * 5 : 0;
-    this.pose(this.stun ? 'hit' : this.near || this.scene.threat?.aiming ? 'lunge' : 'fly');
+    const shake = this.racing === 1 ? Math.sin(t * 60) * 7 : this.near ? Math.sin(t * 38) * 5 : 0;
+    this.pose(this.stun ? 'hit' : this.near || this.racing || this.scene.threat?.aiming ? 'lunge' : 'fly');
     this.pic.setPosition(this.x + shake + Math.sin(t * 1.7) * 8, this.top + Math.sin(t * 2.3) * 7)
       .setAngle(this.stun ? Math.sin(t * 20) * 10 : Math.sin(t * 1.7) * 3)
       .setFlipX(this.mode !== 'climb' && this.side > 0);
-    this.seat?.setPosition(this.x + Math.sin(t * 1.7) * 8, this.pic.y + this.tall - 26).setTilePosition(0, t * 420);
+    this.seat?.setPosition(this.x + Math.sin(t * 1.7) * 8, this.pic.y + this.tall - 26).setTilePosition(0, t * (this.who.flow ?? 420));
     const [x, y] = this.lootAt;
     this.loot.forEach((p, i) => p.setPosition(x - Math.sin(t * 1.7) * 10, y + (i ? 0 : 12)).setAngle(Math.sin(t * 2.6) * 7));
   }
@@ -100,7 +113,7 @@ export default class Villain {
   // he had his chance, or the egg was rescued: back down he goes
   knock(stun = 1.1) {
     if (!this.awake) return;
-    this.stun = stun; this.sat = 0;
+    this.stun = stun; this.sat = 0; this.round = 0; this.racing = 0;
     if (this.mode === 'climb') this.top = this.scene.current.baseY + HEAD_START;
   }
 

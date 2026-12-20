@@ -12,6 +12,16 @@ import { GAME_W } from '../utils/Constants.js';
 export const HIVE = { key: 'hive_swing', kind: 'swing', rx: 48, ry: 52 };
 export const NET = { key: 'net_throw', kind: 'toss', rx: 46, ry: 46 };
 export const TONGUE = { key: 'gulp_throw', kind: 'tongue', ry: 40, word: 'SLURP!' };
+// What the later thieves throw. He holds it up and shakes it, and then:
+//   bounce: it hops across in three big bounds.          roll: two of them roll down from his side to the other.
+//   lob:    up in a high arc, and down between the nests. loop: out across the top and back along the bottom.
+export const SHOTS = {
+  dusty: { key: 'dusty_throw', kind: 'bounce', rx: 42, ry: 42, word: 'PRICKLY!', away: 0.38 },
+  grumble: { key: 'grumble_throw', kind: 'roll', rx: 42, ry: 42, word: 'SPLAT!', away: 0.46 },
+  sizzle: { key: 'sizzle_throw', kind: 'lob', rx: 42, ry: 46, word: 'HOT!', away: 0.4 },
+  snatch: { key: 'snatch_throw', kind: 'loop', rx: 42, ry: 42, word: 'OUCH!', away: 0.46 },
+};
+const BEHIND = 0.22; // how far the second snowball is behind the first
 const ROPE = 300, SWING = 0.46;
 export default class Threat {
   // from = the nest the egg sits in, to = the nest it is aiming for
@@ -25,19 +35,41 @@ export default class Threat {
       ? scene.add.image(this.x, this.bottom + 90, 'dot').setDepth(7.4).setTint(def.mark).setVisible(false) : null;
     this.live = true;
     this.side = side;
-    if (def.kind === 'swing' || def.kind === 'toss' || def.kind === 'tongue') {
+    if (def.away || def.kind === 'swing' || def.kind === 'toss' || def.kind === 'tongue') {
       this.x = (from.baseX + to.baseX) / 2;
       this.mid = (this.top + this.bottom) / 2 - 118; // where the egg is halfway through its throw
     }
     if (def.kind === 'swing') this.sprite.setOrigin(0.5, 0).setScale(ROPE / (this.sprite.height * 0.775));
     if (def.kind === 'swing') this.mark = scene.add.tileSprite(this.x, this.mid - ROPE + 4, 48, 1152, 'vine').setOrigin(0.5, 1).setDepth(7.4); // the vine it hangs from
     if (def.kind === 'toss') this.sprite.setDisplaySize(104, 104);
+    if (def.away) this.sprite.setDisplaySize(98, 98);
+    if (def.kind === 'roll') this.twin = scene.add.image(this.x, 0, key).setDepth(7.5).setDisplaySize(98, 98).setVisible(false);
     if (def.kind === 'tongue') this.sprite.setOrigin(side > 0 ? 1 : 0, 0.5).setFlipX(side > 0).setDepth(7.76); // out of his mouth: behind him
     this.cx = this.x; this.cy = this.mid;
     this.update(t);
   }
+  // where a thrown thing is after the part k of its way (0–1), from his side to the other
+  way(k) {
+    const { mid, side } = this, from = side > 0 ? 620 : 100, over = (u) => from + (side > 0 ? -710 : 710) * u;
+    switch (this.def.kind) {
+      case 'bounce': return [over(k), mid + 92 - Math.abs(Math.sin(Math.PI * 3 * k)) * 190];
+      case 'roll': return [over(k), mid - 74 + 260 * k * k - Math.abs(Math.sin(Math.PI * 5 * k)) * 22];
+      case 'lob': { const u = k / 0.72; return [from + (this.x - from) * u, mid + 20 - 1240 * u * (1 - u)]; }
+      default: { const far = side > 0 ? 100 : 620, a = 2 * Math.PI * k; return [(from + far) / 2 + ((from - far) / 2) * Math.cos(a), mid - 84 * Math.sin(a)]; }
+    }
+  }
   update(t) {
     const s = this.sprite, d = this.def;
+    if (d.away) {
+      const u = (((t * this.speed) / 2.9 + this.phase / (Math.PI * 2)) % 1 + 1) % 1, go = 1 - d.away;
+      const k = ((u - go) / d.away) * (this.twin ? 1 + BEHIND : 1);
+      this.live = k >= 0;
+      this.aiming = u > go - 0.2;
+      const [x, y] = this.way(Math.max(0, k));
+      s.setVisible(this.aiming).setPosition(x + (this.live ? 0 : Math.sin(t * 50) * 6), y).setRotation(t * (this.live ? -8 * this.side : 1));
+      this.twin?.setVisible(k >= BEHIND).setPosition(...this.way(Math.max(0, k - BEHIND))).setRotation(t * -8 * this.side);
+      return;
+    }
     if (d.kind === 'patrol') {
       const a = t * this.speed + this.phase;
       s.x = GAME_W / 2 + Math.sin(a) * 270;
@@ -108,15 +140,16 @@ export default class Threat {
     if (!this.live) return false;
     if (this.def.kind === 'swing') return ((x - this.cx) / this.def.rx) ** 2 + ((y - this.cy) / this.def.ry) ** 2 < 1;
     if (this.def.kind === 'tongue') return Math.abs(y - 10 - this.mid - 20) < this.def.ry && (x - this.tip) * this.side > -20;
-    return ((x - this.sprite.x) / this.def.rx) ** 2 + ((y - this.sprite.y) / this.def.ry) ** 2 < 1;
+    const on = (p) => ((x - p.x) / this.def.rx) ** 2 + ((y - p.y) / this.def.ry) ** 2 < 1;
+    return on(this.sprite) || (!!this.twin?.visible && on(this.twin));
   }
   leave() {
     const s = this.sprite;
-    if (this.mark) this.mark.destroy();
+    this.mark?.destroy(); this.twin?.destroy(); this.twin = null;
     s.scene.tweens.add({ targets: s, alpha: 0, y: s.y - 60, duration: 300, onComplete: () => s.destroy() });
   }
   destroy() {
-    if (this.mark) this.mark.destroy();
+    this.mark?.destroy(); this.twin?.destroy();
     this.sprite.destroy();
   }
 }

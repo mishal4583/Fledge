@@ -3,11 +3,13 @@ import Bubble from './Bubble.js';
 // Nests have personalities: normal, flower (petals + pollen), bee (orbiting bees),
 // frozen (frost tint + slippery wiggle). Textures are 176x136, rim at y=48 → sprites at y+20.
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, bubble = 0 } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, frost = false, fake = false, bubble = 0 } = {}) {
     this.scene = scene;
     this.plain = plain; // the shared wicker nest even where the world has its own
     this.spring = spring; // a mushroom instead of a nest
-    this.sticky = honey;  // full of honey until the egg has pulled free
+    this.sticky = frost ? 2 : honey ? 1 : 0; // pulls it takes to get out of the honey, or of the ice
+    this.frost = frost;
+    this.fake = fake;     // a trick: it falls apart when the egg lands in it
     this.baseX = x; this.baseY = y;
     this.scaleVal = scale;
     this.moving = moving;
@@ -38,16 +40,21 @@ export default class Nest {
     // the last nest of a level flies a little flag
     if (home) this.flag = scene.add.image(x + 70 * scale, y - 18 * scale, 'home_flag').setOrigin(0.5, 1).setDepth(4.9);
     this.flag?.setScale((142 * scale) / this.flag.height);
-    if (honey) this.honey = scene.add.image(x, y + 20, 'honey_drip').setDepth(7.05).setScale(scale);
+    if (honey || frost) this.honey = scene.add.image(x, y + 20, frost ? 'ice_block' : 'honey_drip').setDepth(7.05).setScale(scale);
     if (bubble) { // nothing but a bubble: the nest is only there to be landed in
       this.bubble = new Bubble(scene, this, bubble);
       this.back.setVisible(false); this.front.setVisible(false);
     }
     this.setWorld(world);
+    if (fake) { // easy to tell: it hangs crooked, with the thief's buttons and a feather of his in it
+      [this.back, this.front].forEach((o) => o.setAngle(-8));
+      this.extras.push(scene.add.image(x, y + 20, 'fake_mark').setDepth(7.1).setScale(scale).setAngle(-8));
+    }
   }
-  // the egg has pulled itself out of the honey
+  // the egg pulls: out of the honey at once, out of the ice at the second try
   pullFree() {
-    this.sticky = false;
+    this.sticky--;
+    if (this.sticky) { this.honey.setTexture('ice_block_cracked'); this.bounce(); return; }
     this.scene.tweens.add({ targets: this.honey, alpha: 0.45, scaleY: this.scaleVal * 1.2, duration: 220, ease: 'Quad.easeOut' });
     this.bounce();
   }

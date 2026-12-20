@@ -33,6 +33,6 @@ export default class LazyScene extends Phaser.Scene {
     t.remove(name);
     f.painted = true;
     // a repeating picture keeps a copy of its own
-    this.scene.manager.scenes.forEach((s) => s.children?.list.forEach((o) => { if (o.type === 'TileSprite' && o.displayTexture?.key === f.key) o.dirty = true; }));
+    this.scene.manager.scenes.forEach((s) => s.children?.list.forEach((o) => { if (o.type === 'TileSprite' && o.displayTexture?.key === f.key) { o.dirty = true; o.updateTileTexture(); } }));
   }
 }

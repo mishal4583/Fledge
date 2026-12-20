@@ -1,14 +1,14 @@
 import { GAME_W } from '../utils/Constants.js';
 import { view } from '../utils/Layout.js';
 
-// Rising water (and later lava). It never stops and a perfect does not push it back: the only way is up.
+// Rising water, or lava in the Volcano. It never stops and a perfect does not push it back: the only way is up.
 // An egg that has got far ahead still sees it coming, at the foot of the screen.
 const HEAD_START = 420;  // the furthest it stays below the nest the egg sits in
 const REACH = 26;        // this close below the nest = it has the egg
 const NEAR = 190;        // the egg gets scared
 const HURRY = 620;       // how fast it closes up after a throw
 const DEEP = 320;        // how much of it is the picture; below that it is one flat colour
-const LOOKS = { flood: { deep: 0x006b76, spray: 0xe8fbff } };
+const LOOKS = { flood: { deep: 0x006b76, spray: 0xe8fbff }, lava: { deep: 0x941c05, spray: 0xffd27a } };
 
 export default class Flood {
   constructor(scene, { speed, ease = 1, key = 'flood' }) {
