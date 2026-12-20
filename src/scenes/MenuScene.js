@@ -1,12 +1,15 @@
 // Home. Shown to returning players (a brand-new player goes straight into level 1) and reached again from
 // the results screen. One big PLAY for the next level, Endless beside it, what is waiting today, and the
 // collections.
+// Where the chicks brought home sit around the nest, filled from the middle outwards.
+const SEATS = [[170, 440], [600, 452], [104, 396], [662, 398], [196, 366], [584, 372], [52, 452], [40, 340], [682, 320], [122, 316], [614, 304], [190, 296], [60, 284], [546, 300], [682, 250]];
 import { GAME_W, BIRDS } from '../utils/Constants.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 import { WORLDS, dailyStartWorld, bigEgg } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { LEVELS } from '../utils/Levels.js';
+import { chicksIn, chickTex, foundHome, petals } from '../utils/Story.js';
 import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -21,20 +24,30 @@ export default class MenuScene extends ScreenScene {
     brand.add(this.textures.exists('logo')
       ? this.add.image(mid, 126, 'logo').setScale(0.9)
       : label(this, mid, 130, 'FLEDGE', 120, '#fffdf2', { stroke: '#5d7a43', strokeThickness: 14 }));
-    brand.add(label(this, mid, 238, 'leave the nest · reach the sky', 30, '#fffdf2', { stroke: '#2f4a24', strokeThickness: 7 }));
+    brand.add(label(this, mid, 238, 'every journey leads home', 30, '#fffdf2', { stroke: '#2f4a24', strokeThickness: 7 }));
+
+    // everyone it has brought home gathers round
+    WORLDS.flatMap((w, i) => Array(chicksIn(i)).fill(i)).forEach((world, k) => {
+      const [x, y] = SEATS[k], c = this.add.image(x, y, chickTex(this, world)); // (have: redraw once it has loaded)
+      this.have('chick_' + WORLDS[world].id);
+      brand.add(c.setScale(66 / c.height));
+      this.tweens.add({ targets: c, y: y - 12, duration: 380, delay: (k * 170) % 900, yoyo: true, repeat: -1, repeatDelay: 500 + (k % 4) * 260, ease: 'Quad.easeOut' });
+    });
 
     // the egg you chose, with your companion beside it
     const egg = chosenEgg();
     const bird = Save.companion >= 0 ? Save.companion : Save.birds - 1; // the latest one, until you choose
     const perch = this.add.container(bird >= 0 ? 296 : mid, 372);
     const shell = bigEgg(this, 0, -24, egg.tex, 152).setTint(egg.tint);
+    const mark = this.add.image(0, 14, 'mark' + petals()).setDisplaySize(32, 32);
     const suffix = nestList()[Save.nestPick].suffix;
     const worn = suffix && this.have('nestBack' + suffix) ? suffix : '';
-    perch.add([this.add.image(0, 46, 'nestBack' + worn).setScale(1.5), shell, this.add.image(0, 46, 'nestFront' + worn).setScale(1.5)]);
+    perch.add([this.add.image(0, 46, 'nestBack' + worn).setScale(1.5), shell, mark, this.add.image(0, 46, 'nestFront' + worn).setScale(1.5)]);
     brand.add(perch);
-    this.tweens.add({ targets: shell, y: -36, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.tweens.add({ targets: [shell, mark], y: '-=12', duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (bird >= 0) {
-      const b = this.add.image(486, 392, 'bird' + bird).setDisplaySize(150, 150).setFlipX(true);
+      const own = Save.companion < 0 && foundHome() && this.have('hero_bird'); // the journey is over: it is out of its shell
+      const b = this.add.image(486, 392, own ? 'hero_bird' : 'bird' + bird).setDisplaySize(150, 150).setFlipX(true);
       brand.add(b);
       this.tweens.add({ targets: b, y: 382, duration: 620, yoyo: true, repeat: -1, repeatDelay: 700, ease: 'Sine.easeOut' });
     }

@@ -1,6 +1,7 @@
 // The egg is a character with moods and blinking. Each world gives it a new shell.
 const SUFFIX = { idle: '', blink: 'Blink', fly: 'Wow', scared: 'Scared', happy: 'Happy' };
 const FACES = { idle: 'faceIdle', blink: 'faceBlink', fly: 'faceWow', scared: 'faceScared', happy: 'faceHappy' };
+const MARK_DROP = 16, MARK_SIZE = 20; // the mark: how far below the middle, and how big
 
 export default class Egg extends Phaser.GameObjects.Image {
   constructor(scene, x, y) {
@@ -16,6 +17,8 @@ export default class Egg extends Phaser.GameObjects.Image {
     // Painted eggs carry their own face: one picture per mood, and the drawn overlay stays hidden.
     this.painted = scene.textures.exists('eggWow');
     if (this.painted) this.face.setVisible(false);
+    // the mark it was found with, at the foot of its shell: one petal lights up with every world crossed
+    this.mark = scene.add.image(x, y, 'mark0').setDepth(6.4);
     this.mood = 'idle';
     this.blinkT = 2 + Math.random() * 2;
     this.blinking = 0;
@@ -25,6 +28,7 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.shellHalo = halo;
     this.refresh();
   }
+  setMark(petals) { this.mark.setTexture('mark' + Math.min(8, petals)); }
   // Flip over into a new shell (entering a world).
   morph(prefix, halo) {
     this.scene.tweens.add({
@@ -94,6 +98,8 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.face.y = this.y - 10 * this.base * Math.cos(r);
     this.face.rotation = r;
     this.face.setScale(this.scaleX, this.scaleY);
+    this.mark.setPosition(this.x - MARK_DROP * this.base * Math.sin(r), this.y + MARK_DROP * this.base * Math.cos(r)).setRotation(r).setAlpha(this.alpha)
+      .setScale((MARK_SIZE / this.mark.width) * this.scaleX, (MARK_SIZE / this.mark.height) * this.scaleY);
   }
   launch(vx, vy) {
     this.vx = vx; this.vy = vy;

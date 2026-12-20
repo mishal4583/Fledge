@@ -6,7 +6,8 @@ import { startRun } from '../utils/Run.js';
 import { centreCamera, showsSides } from '../utils/Layout.js';
 
 // Painted art is optional: assets/manifest.json lists what exists (written by tools/make-art.py). Each
-// picture is loaded under the same key as its drawn stand-in, which then simply isn't drawn.
+// picture is loaded under the same key as its drawn stand-in, which then simply isn't drawn. (The later
+// villains' come afterwards and are painted over theirs: see LazyScene.)
 
 // Generates every texture procedurally — warm storybook palette, zero downloaded art.
 export default class BootScene extends Phaser.Scene {
@@ -32,7 +33,7 @@ export default class BootScene extends Phaser.Scene {
     this.registry.set('audio', audio);
     this.makeSky(); this.makeSun(); this.makeFoliage();
     this.makeNest(); this.makeEggs(); this.makeBits(); this.makeFaces(); this.makeBirds(); this.makeOwl(); this.makePillar();
-    this.makeJourney(); this.makeChase();
+    this.makeJourney(); this.makeChase(); this.makeWaterfall(); this.makeStory();
 
     // A late cloud load (slow SDK) must still reach the HUD.
     // (In a daily run the HUD shows today's best instead, which a late load never changes.)
@@ -51,7 +52,8 @@ export default class BootScene extends Phaser.Scene {
   tex(key, w, h, draw) {
     if (this.textures.exists(key)) return; // painted art was loaded under this name
     const t = this.textures.createCanvas(key, w, h);
-    draw(t.getContext(), w, h);
+    const c = t.getContext();
+    c.save(); draw(c, w, h); c.restore(); // LazyScene may paint here again
     t.refresh();
   }
   rgba(hex, a) {
@@ -86,6 +88,47 @@ export default class BootScene extends Phaser.Scene {
       c.fillStyle = '#e8492f'; c.strokeStyle = '#8a2415'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(20, 14); c.lineTo(74, 34); c.lineTo(20, 58); c.closePath(); c.fill(); c.stroke();
       c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(16, 10, 8, 0, Math.PI * 2); c.fill();
+    });
+  }
+  // What the story needs beside its painted birds: the mark on the egg, cracks, hearts and a thought.
+  makeStory() {
+    for (let lit = 0; lit <= 8; lit++) {
+      this.tex('mark' + lit, 64, 64, (c) => {
+        for (let i = 0; i < 8; i++) {
+          c.save(); c.translate(32, 32); c.rotate((i * Math.PI) / 4);
+          c.beginPath(); c.moveTo(0, -5); c.quadraticCurveTo(9, -16, 0, -29); c.quadraticCurveTo(-9, -16, 0, -5); c.closePath();
+          c.fillStyle = i < lit ? '#ffc72e' : 'rgba(120,80,50,0.28)'; c.fill();
+          c.strokeStyle = i < lit ? '#a8630a' : 'rgba(90,58,34,0.6)'; c.lineWidth = 2.5; c.stroke();
+          c.restore();
+        }
+        this.disc(c, 32, 32, 5, 5, lit ? '#fff3c4' : '#8a5f3c');
+      });
+    }
+    const CRACKS = [
+      [[20, 52, 34, 60, 42, 50, 56, 58]],
+      [[12, 50, 30, 60, 42, 48, 58, 60, 74, 50], [42, 48, 48, 32]],
+      [[4, 52, 18, 62, 32, 48, 46, 62, 60, 48, 76, 62, 92, 50], [32, 48, 26, 30, 36, 18], [60, 48, 66, 34], [46, 62, 42, 78]],
+    ];
+    CRACKS.forEach((lines, k) => this.tex('crack' + (k + 1), 96, 120, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      [['rgba(255,255,255,0.75)', 7], ['#5a3a20', 3.5]].forEach(([style, w]) => {
+        c.strokeStyle = style; c.lineWidth = w;
+        lines.forEach((p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); });
+      });
+    }));
+    this.tex('heart', 64, 60, (c) => {
+      c.beginPath(); c.moveTo(32, 54); c.bezierCurveTo(-8, 28, 8, 2, 32, 17); c.bezierCurveTo(56, 2, 72, 28, 32, 54); c.closePath();
+      c.fillStyle = '#f2526b'; c.fill(); c.strokeStyle = '#9c2340'; c.lineWidth = 4; c.stroke();
+      this.disc(c, 21, 22, 6, 4, 'rgba(255,255,255,0.8)', -0.6);
+    });
+    this.tex('thought', 230, 200, (c) => { // a cloud, with two puffs leading down to whoever is thinking
+      const puffs = [[62, 74, 46], [112, 54, 50], [168, 72, 46], [150, 104, 42], [84, 106, 44], [38, 158, 13], [20, 184, 8]];
+      [['#6b5136', 4], ['#fffdf4', 0]].forEach(([style, more]) => puffs.forEach(([x, y, r]) => this.disc(c, x, y, r + more, r * 0.92 + more, style)));
+    });
+    this.tex('lost_meadow', 96, 120, (c) => { // until the painted one arrives
+      this.disc(c, 48, 64, 42, 52, '#b4d989');
+      [[24, 44, 8], [66, 30, 7], [74, 80, 9], [34, 96, 8]].forEach(([x, y, r]) => this.disc(c, x, y, r, r, '#83ab58'));
+      [34, 62].forEach((x) => this.disc(c, x, 62, 5, 6, '#2b2420'));
     });
   }
   // Stand-ins for Pinch, his tricks and what he stole (art-src/chase/ replaces them).
@@ -206,6 +249,83 @@ export default class BootScene extends Phaser.Scene {
       this.triangle(c, [55, 68, 73, 68, 64, 80], '#f0a43c');
       for (let i = 0; i < 6; i++) this.disc(c, 64 + Math.cos(i * 1.047) * 10, 18 + Math.sin(i * 1.047) * 10, 7, 7, '#ffffff');
       this.disc(c, 64, 18, 6, 6, '#ffc93a');
+    });
+  }
+  // Stand-ins for Gulp the frog, his tongue, the bubbles and the rising water. LazyScene paints the pictures of
+  // art-src/villains/ over them, so they have the same sizes.
+  makeWaterfall() {
+    const ink = '#1f4a2c';
+    const ring = (c, x, y, rx, ry, fill, w = 5, edge = ink) => { this.disc(c, x, y, rx, ry, fill); c.strokeStyle = edge; c.lineWidth = w; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.stroke(); };
+    const face = (c, mood) => { // his head around (0, 0), about 170 wide
+      ring(c, -44, -44, 27, 27, '#6fbf4a'); ring(c, 44, -44, 27, 27, '#6fbf4a');
+      ring(c, 0, 0, 84, 52, '#6fbf4a');
+      this.disc(c, 0, 22, 62, 24, '#dff0a8');
+      [-44, 44].forEach((x) => {
+        this.disc(c, x, -44, 18, 18, '#fffbe6');
+        if (mood === 'hit') {
+          c.strokeStyle = ink; c.lineWidth = 5; c.lineCap = 'round';
+          c.beginPath(); c.moveTo(x - 9, -53); c.lineTo(x + 9, -35); c.moveTo(x + 9, -53); c.lineTo(x - 9, -35); c.stroke();
+        } else this.disc(c, x, mood === 'win' ? -40 : -50, 9, mood === 'lunge' ? 12 : 9, '#1b2a1c');
+      });
+      if (mood === 'fly') { // grumpy lids
+        c.strokeStyle = ink; c.lineWidth = 7; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(-64, -66); c.lineTo(-26, -56); c.moveTo(64, -66); c.lineTo(26, -56); c.stroke();
+      }
+      if (mood === 'lunge') { ring(c, 0, 14, 46, 32, '#8c2f43', 5); this.disc(c, 0, 28, 28, 14, '#f58aa4'); return; }
+      c.strokeStyle = ink; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath();
+      if (mood === 'win') c.arc(0, -8, 44, 0.35, Math.PI - 0.35); else if (mood === 'hit') { c.moveTo(-34, 16); c.quadraticCurveTo(-17, 2, 0, 16); c.quadraticCurveTo(17, 30, 34, 16); } else { c.moveTo(-50, 14); c.quadraticCurveTo(0, 2, 50, 14); }
+      c.stroke();
+      [-60, 60].forEach((x) => this.disc(c, x, 4, 10, 7, '#f2a0a0'));
+    };
+    const leaf = (c) => { this.disc(c, 0, -62, 25, 11, '#3f9a3a', -0.15); c.strokeStyle = '#2b6b2a'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -62); c.lineTo(9, -78); c.stroke(); };
+    ['fly', 'lunge', 'hit', 'win'].forEach((mood) => this.tex('gulp_' + mood, 360, 301, (c) => {
+      c.translate(48, 0); c.scale(0.94, 0.94);
+      ring(c, 140, 288, 128, 26, '#3f9a3a', 6, '#21602a'); // the lily pad
+      c.strokeStyle = '#7fcf5a'; c.lineWidth = 3;
+      [-90, -45, 0, 45, 90].forEach((d) => { c.beginPath(); c.moveTo(140, 282); c.lineTo(140 + d * 1.2, 272 + (90 - Math.abs(d)) * 0.36); c.stroke(); });
+      ring(c, 140, 222, 98, 66, '#5fae40');
+      this.disc(c, 140, 234, 68, 48, '#dff0a8');
+      [[62, 196, 11], [216, 200, 12], [74, 226, 8], [208, 232, 8]].forEach(([x, y, r]) => this.disc(c, x, y, r, r, '#3fc0b4'));
+      [[58, 276], [222, 276]].forEach(([x, y]) => ring(c, x, y, 34, 14, '#6fbf4a'));
+      const up = mood === 'win' ? 226 : mood === 'lunge' ? 176 : 244;
+      ring(c, mood === 'win' ? 104 : 44, up, 16, 20, '#6fbf4a'); ring(c, mood === 'win' ? 176 : 236, up, 16, 20, '#6fbf4a');
+      c.save(); c.translate(140, 150); if (mood === 'hit') c.rotate(0.14); face(c, mood); leaf(c); c.restore();
+    }));
+    this.tex('gulp_head', 128, 128, (c) => { c.translate(64, 80); c.scale(0.69, 0.69); face(c, 'win'); leaf(c); });
+    this.tex('gulp_throw', 512, 128, (c) => {
+      c.lineCap = 'round';
+      [['#9c2c4c', 48], ['#f2708f', 36]].forEach(([style, w]) => { c.strokeStyle = style; c.lineWidth = w; c.beginPath(); c.moveTo(0, 64); c.lineTo(440, 64); c.stroke(); });
+      ring(c, 452, 64, 50, 48, '#f2708f', 7, '#9c2c4c');
+      this.disc(c, 438, 46, 16, 10, 'rgba(255,255,255,0.7)', -0.4);
+      c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 6; c.beginPath(); c.moveTo(0, 54); c.lineTo(390, 54); c.stroke();
+    });
+    this.tex('bubble', 256, 256, (c) => {
+      const g = c.createRadialGradient(128, 128, 70, 128, 128, 120);
+      g.addColorStop(0, 'rgba(190,240,255,0.06)'); g.addColorStop(0.8, 'rgba(170,230,255,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0.75)');
+      c.fillStyle = g; c.beginPath(); c.arc(128, 128, 120, 0, Math.PI * 2); c.fill();
+      [['rgba(255,255,255,0.95)', 6, 0, 6.3], ['rgba(255,150,220,0.7)', 5, 0.3, 1.5], ['rgba(120,255,220,0.8)', 5, 2, 3.2], ['rgba(255,235,140,0.8)', 5, 5, 5.9]].forEach(([style, w, a, b]) => {
+        c.strokeStyle = style; c.lineWidth = w; c.beginPath(); c.arc(128, 128, w === 6 ? 120 : 112, a, b); c.stroke();
+      });
+      this.disc(c, 82, 70, 30, 17, 'rgba(255,255,255,0.9)', -0.7); this.disc(c, 182, 186, 12, 8, 'rgba(255,255,255,0.8)', -0.7);
+    });
+    const crest = (x, w) => 46 + Math.sin((x / w) * Math.PI * 8) * 15 + Math.sin((x / w) * Math.PI * 4 + 1) * 9;
+    this.tex('flood', 1024, 320, (c, w, h) => {
+      const body = (down) => { c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, crest(x, w) + down); c.lineTo(w, h); c.closePath(); };
+      const g = c.createLinearGradient(0, 30, 0, h);
+      g.addColorStop(0, '#6fe3ee'); g.addColorStop(0.45, '#34b9cf'); g.addColorStop(1, '#1f9fb8');
+      body(0); c.fillStyle = '#ffffff'; c.fill();
+      body(15); c.fillStyle = '#bff4f8'; c.fill();
+      body(26); c.fillStyle = g; c.fill();
+      for (let i = 0; i < 16; i++) this.disc(c, 32 + i * 64, crest(32 + i * 64, w) + 8, 15 + (i % 3) * 4, 11, '#ffffff');
+      c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 7; c.lineCap = 'round';
+      [[90, 130, 120], [420, 170, 150], [760, 125, 110], [230, 225, 90], [600, 245, 120]].forEach(([x, y, l]) => { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - 14, x + l, y); c.stroke(); });
+    });
+    this.tex('spout', 128, 256, (c, w, h) => { // a jet of water, repeats downwards
+      const g = c.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.75)'); g.addColorStop(0.25, '#8fe9f2'); g.addColorStop(0.7, '#3fbfd4'); g.addColorStop(1, 'rgba(255,255,255,0.75)');
+      c.fillStyle = g; c.fillRect(8, 0, w - 16, h);
+      c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 6; c.lineCap = 'round';
+      [[34, 20, 96], [62, 120, 90], [90, 40, 70], [48, 176, 56], [80, 150, 70]].forEach(([x, y, l]) => { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + l); c.stroke(); });
     });
   }
   makeSky() {

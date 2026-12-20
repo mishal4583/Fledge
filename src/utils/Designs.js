@@ -34,7 +34,7 @@ export const NEST_DESIGNS = [
   { id: 'strawhat', name: 'STRAW HAT', how: 'Land on 100 nests', progress: (s) => [s.nests, 100] },
   { id: 'teacup', name: 'TEACUP', ...or(72, '250 nests', (s) => [s.nests, 250]) },
   { id: 'flowercrown', name: 'FLOWER CROWN', ...or(108, '500 nests', (s) => [s.nests, 500]) },
-  { id: 'cloud', name: 'CLOUD', how: 'Reach the Night world', progress: (s) => [s.hasWorld(WORLDS.length - 1) ? 1 : 0, 1] },
+  { id: 'cloud', name: 'CLOUD', how: 'Reach the Magic Forest', progress: (s) => [s.hasWorld(WORLDS.length - 1) ? 1 : 0, 1] },
   { id: 'pumpkin', name: 'PUMPKIN', how: 'Daily run 5 days in a row', progress: (s) => [s.streakBest, 5] },
   { id: 'golden', name: 'GOLDEN NEST', how: 'Get every egg', progress: (s) => [eggsOwned(s), EGGS_TO_OWN] },
 ];

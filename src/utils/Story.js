@@ -1,0 +1,41 @@
+// The story, told on the way and without words: the egg does not know where it comes from. In every world it
+// finds two lost little eggs and carries them home, one to level 4 and one to level 8. They hatch among their
+// family, the mark on its own shell lights up a little more, and the parents show the way to the next world.
+// At the end of the last one its own parents are waiting, and it hatches too.
+import { WORLDS, pickTex } from './Worlds.js';
+import { LEVELS, PER_WORLD } from './Levels.js';
+import { Save } from './SaveStore.js';
+
+const HALF = PER_WORLD / 2;
+const LAST_WORLD = WORLDS.length - 1;
+
+// the last nest of these levels is the family's
+export const isReunion = (step) => step === HALF - 1 || step === PER_WORLD - 1;
+export const isEnding = (level) => level.world === LAST_WORLD && level.step === PER_WORLD - 1;
+// The world's thief takes the second egg, so it has to be won back first. And the last levels of all are the egg's own.
+export const isStolen = (level) => level.step >= HALF && !!LEVELS[level.world * PER_WORLD + PER_WORLD - 1].boss;
+export const carries = (level) => !isStolen(level) && !(level.world === LAST_WORLD && level.step >= HALF);
+// a new little egg is met here
+export const meets = (level) => level.step % HALF === 0 && !(level.world === LAST_WORLD && level.step === HALF);
+
+// how many of a world's two chicks are home
+export const chicksIn = (world) => [HALF - 1, PER_WORLD - 1].filter((k) => Save.levelDone(world * PER_WORLD + k)
+  && !(world === LAST_WORLD && k === PER_WORLD - 1)).length;
+// the worlds crossed light up the mark on the egg's shell, petal by petal
+export const petals = () => WORLDS.filter((w, i) => Save.levelDone(i * PER_WORLD + PER_WORLD - 1)).length;
+export const foundHome = () => Save.levelDone(WORLDS.length * PER_WORLD - 1);
+
+// the pictures of a world's family; a bird of the collection stands in until they have loaded
+export const chickTex = (scene, world) => pickTex(scene.textures, 'chick_' + WORLDS[world].id, 'chick_meadow');
+export const lostTex = (scene, world) => pickTex(scene.textures, 'lost_' + WORLDS[world].id, 'lost_meadow');
+export const parentTex = (scene, world) => pickTex(scene.textures, 'parent_' + WORLDS[world].id, 'bird5');
+
+// what the results card says about the way ahead, after winning level i
+export function ahead(i) {
+  const { world, step } = LEVELS[i];
+  if (step === PER_WORLD - 1) return world < LAST_WORLD ? 'ON TO ' + WORLDS[world + 1].name : '';
+  if (world === LAST_WORLD && step >= HALF - 1) return 'YOUR FAMILY IS NEAR';
+  if (step === HALF - 1) return 'ONE MORE EGG IS LOST';
+  const left = (step < HALF ? HALF - 1 : PER_WORLD - 1) - step;
+  return left === 1 ? 'NEXT: THE FAMILY\'S NEST' : `FAMILY NEST: ${left} LEVELS AWAY`;
+}

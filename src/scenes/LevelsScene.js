@@ -2,7 +2,9 @@
 import { GAME_W } from '../utils/Constants.js';
 import { WORLDS } from '../utils/Worlds.js';
 import { LEVELS, PER_WORLD } from '../utils/Levels.js';
+import { villainOf } from '../utils/Villains.js';
 import { Save } from '../utils/SaveStore.js';
+import { chickTex, foundHome, isEnding, isReunion, isStolen, lostTex } from '../utils/Story.js';
 import { label, panel, icon, tappable, CREAM, INK } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -42,7 +44,7 @@ export default class LevelsScene extends ScreenScene {
       }
     }
     AT.forEach((at, k) => this.node(g, at, first + k, first + k === next));
-    if (LEVELS[first + PER_WORLD - 1].boss) this.cage(g, world);
+    this.families(g, world);
 
     const play = this.press(g, 262, 1212, 400, 104, { text: 'PLAY LEVEL ' + (next + 1), size: 42, sprigs: true, onTap: () => this.play(next) });
     this.items.unshift(this.items.pop()); // Enter plays: it comes before the back button for the keyboard
@@ -50,20 +52,27 @@ export default class LevelsScene extends ScreenScene {
     this.playButton = play;
   }
 
-  // the world's stolen chick: in its cage, or out and happy once Pinch is beaten
-  cage(parent, world) {
-    const free = Save.hasChick(world), key = 'chick_' + WORLDS[world].id;
-    const x = 176, y = 356;
-    const chick = this.add.image(x, y + 8, this.textures.exists(key) ? key : 'chick_meadow');
-    chick.setScale((free ? 100 : 66) / chick.height);
-    parent.add(chick);
-    if (free) {
-      this.tweens.add({ targets: chick, y: y - 8, duration: 420, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
-      return;
-    }
-    const bars = this.add.image(x, y, 'cage');
-    bars.setScale(128 / bars.height);
-    parent.add(bars);
+  // Beside each family's nest: the little egg still to be brought there (in the thief's cage, if he has it),
+  // or the chick that came out of it, home and happy.
+  families(parent, world) {
+    ['chick_', 'lost_'].forEach((k) => this.have(k + WORLDS[world].id)); // redrawn once they have loaded
+    const put = (x, y, key, tall) => {
+      const p = this.add.image(x, y, key);
+      parent.add(p.setScale(tall / p.height));
+      return p;
+    };
+    const happy = (p) => this.tweens.add({ targets: p, y: p.y - 14, duration: 420, yoyo: true, repeat: -1, ease: 'Quad.easeOut' });
+    AT.forEach(({ x, y }, k) => {
+      if (!isReunion(k)) return;
+      const index = world * PER_WORLD + k, at = x + 168;
+      if (isEnding(LEVELS[index])) { // the egg's own family: not given away before the end
+        if (foundHome()) happy(put(at, y, this.have('hero_bird') ? 'hero_bird' : 'bird11', 112));
+        return;
+      }
+      if (Save.levelDone(index)) { happy(put(at, y, chickTex(this, world), 92)); return; }
+      const egg = put(at, y + 6, lostTex(this, world), 56).setAlpha(Save.levelOpen(index) ? 1 : 0.75);
+      if (isStolen(LEVELS[index])) put(at, y - 4, villainOf(world).holder, 108).setAlpha(egg.alpha);
+    });
   }
 
   node(parent, at, index, current) {
@@ -82,8 +91,9 @@ export default class LevelsScene extends ScreenScene {
     if (open) {
       c.add(label(this, 0, -2, String(index + 1), 50, state === 'open' ? INK : '#ffffff', state === 'open' ? {} : { stroke: '#2f2408', strokeThickness: 6 }));
     } else c.add(this.add.image(0, 0, icon(this, 'lock')).setScale(0.66));
-    if (LEVELS[index].chase || LEVELS[index].boss) { // Pinch's face marks the levels he is in
-      const p = this.add.image(46, -42, 'pinch_head');
+    const l = LEVELS[index];
+    if (l.chase || l.boss || l.flood?.rider) { // the thief's face marks the levels he is in
+      const p = this.add.image(46, -42, villainOf(l.world).id + '_head');
       c.add(p.setScale(54 / p.height).setAlpha(open ? 1 : 0.55));
     }
     if (open) {

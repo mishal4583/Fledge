@@ -61,7 +61,6 @@ export const parseSave = (raw) => {
     goalsDone: clean(obj.gd), streakBest: clean(obj.sb),
     // Journey: one number per level, the feathers won there, and the failed tries at the level in hand
     journey: Array.isArray(obj.jm) ? obj.jm.slice(0, 256).map((n) => clean(n) & 7) : [],
-    chicks: clean(obj.ck),                  // bit i: the chick of world i has been saved from Pinch
     failLevel: clean(obj.jf && obj.jf[0]), fails: clean(obj.jf && obj.jf[1]),
   };
 };
@@ -82,7 +81,6 @@ export const Save = {
   worldNests: [],                 // most nests landed in each world in one visit
   goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
   journey: [],                    // per level, feathers won: 1 reached home, 2 the floating one, 4 perfects
-  chicks: 0,                      // see parseSave
   failLevel: 0, fails: 0,         // failed tries in a row at one level (the game eases off after a few)
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
@@ -118,12 +116,6 @@ export const Save = {
   // the first level not yet finished (count = how many levels there are)
   nextLevel(count) { let i = 0; while (i < count - 1 && this.levelDone(i)) i++; return i; },
   get featherTotal() { return this.journey.reduce((n, m) => n + ((m || 0) & 1) + (((m || 0) >> 1) & 1) + (((m || 0) >> 2) & 1), 0); },
-  hasChick(world) { return (this.chicks & (1 << world)) !== 0; },
-  saveChick(world) {
-    if (this.hasChick(world)) return;
-    this.chicks |= 1 << world;
-    this._markExtra();
-  },
   failsAt(i) { return this.failLevel === i ? this.fails : 0; },
   levelFailed(i) {
     this.fails = this.failsAt(i) + 1;
@@ -186,7 +178,6 @@ export const Save = {
     st.worldNests.forEach((n, i) => { this.worldNests[i] = Math.max(this.worldNests[i] || 0, n); });
     this.goalsDone += st.goalsDone; // like nests: added to what was counted before the load
     st.journey.forEach((m, i) => { this.journey[i] = (this.journey[i] || 0) | m; });
-    this.chicks |= st.chicks;
     if (st.fails && (!this.fails || (st.failLevel === this.failLevel && st.fails > this.fails))) {
       this.failLevel = st.failLevel; this.fails = st.fails;
     }
@@ -362,7 +353,6 @@ export const Save = {
       wn: Array.from(this.worldNests, (n) => n || 0),
       gd: this.goalsDone, sb: this.streakBest,
       jm: Array.from(this.journey, (m) => m || 0),
-      ck: this.chicks,
       jf: [this.failLevel, this.fails],
     };
   },

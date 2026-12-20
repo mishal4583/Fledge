@@ -13,8 +13,10 @@
 //   hive: a beehive swinging across, at this speed      honey: sticky, the first release only pulls the egg free
 //   spring: a mushroom, which flings the egg on to the next nest by itself (so that one is far and plain)
 //   high: (with feather) the feather hangs where only a flutter reaches it
-//   acorn: boss levels: a perfect here hits Pinch         net: boss levels: Pinch throws nets across, at this speed
-// And for a whole level: chase { speed, push, from }, boss { hits }, misses, teach (the hint stays for two throws).
+//   bubble: no nest but a bubble, which carries the egg up and sways at this speed; a tap drops it into the next nest
+//   acorn: boss levels: a perfect here hits the thief     net, tongue: boss levels: what he throws across, at this speed
+// And for a whole level: chase { speed, push, from }, flood { speed, from, rider } (rising water; rider: the thief sits on it),
+// boss { hits, loop }, misses, teach (the hint stays for two throws). Who the thief is: utils/Villains.js.
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
 //
 // Each world is a wave: 1 shows the new thing, 2–3 practise it, 4 mixes, 5 is a breather, 6–7 are the
@@ -36,12 +38,13 @@ const hop = (x, gap, extra = {}) => ({ x, gap, ...extra });
 const level = (perfect, scale, hops, hint = '', more = {}) => ({ perfect, scale, hops, hint, ...more });
 const HONEY = { honey: true }, SPRING = { spring: true }, ACORN = { acorn: true };
 const at = (sweet) => ({ sweet }), hive = (speed) => ({ hive: speed }), net = (speed) => ({ net: speed });
+const bubble = (speed) => ({ bubble: speed }), tongue = (speed) => ({ tongue: speed });
 export const FLUTTER_FROM = 5; // level index from which a tap in the air flutters
 const SPOTS = [0.51, 0.66, 0.44, 0.74, 0.57, 0.7, 0.42, 0.62, 0.76, 0.48];
 
 const MEADOW = [
   level(2, 1.1, [hop(200, 250), hop(500, 260), hop(340, 250, F), hop(530, 260), hop(330, 260, GOLD), hop(160, 260), hop(400, 270), hop(230, 260)],
-    'Fly the egg home!'),
+    'Carry the little egg home!'),
   level(3, 1.08, [hop(530, 260), hop(280, 260), hop(460, 260, F), hop(190, 260, GOLD), hop(450, 260), hop(220, 260), hop(480, 260, GOLD), hop(310, 260)],
     'Golden egg: a perfect counts twice', { chase: { speed: 125, push: 90, from: 2 } }),
   level(3, 1.06, [hop(190, 260), hop(480, 260, at(0.66)), hop(310, 260, { ...at(0.58), ...F }), hop(530, 270, at(0.42)), hop(260, 270, at(0.72)),
@@ -65,22 +68,32 @@ const MEADOW = [
     'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 2, boss: { hits: 3, loop: 3 } }),
 ];
 
+const RISING = (speed, from, rider = true) => ({ flood: { speed, from, rider } });
 const WATERFALL = [
-  level(1, 1.1, [hop(200, 260), hop(460, 270, { move: [60, 1] }), hop(220, 260), hop(400, 270, F), hop(150, 270, { move: [70, 1.1] }), hop(360, 260)],
+  level(3, 1.08, [hop(200, 260), hop(460, 270, move(60, 1)), hop(220, 260), hop(420, 270, F), hop(170, 270, move(70, 1.1)), hop(430, 270, GOLD),
+    hop(200, 250), hop(490, 280, move(80, 1.3)), hop(270, 270), hop(450, 280, move(80, 1.2)), hop(260, 260)],
     'Some nests move now'),
-  level(2, 1.05, [hop(520, 270, { move: [80, 1.1] }), hop(230, 270), hop(390, 280, F), hop(200, 280, { move: [80, 1.2] }), hop(500, 270), hop(330, 280)]),
-  level(2, 1, [hop(200, 280), hop(470, 290, { move: [80, 1.2] }), hop(250, 290, { move: [90, 1.1] }), hop(480, 280), hop(320, 290, F), hop(500, 290, { move: [90, 1.3] }), hop(350, 280)],
-    'Two movers in a row'),
-  level(3, 0.95, [hop(540, 300, GOLD), hop(220, 300, { move: [90, 1.3] }), hop(500, 310), hop(330, 300, F), hop(500, 310, { move: [100, 1.2], ...GOLD }), hop(230, 300), hop(400, 300)]),
-  level(3, 1.2, [hop(210, 250, GOLD), hop(500, 260, { move: [40, 0.8] }), hop(260, 250), hop(420, 250, F), hop(220, 250, GOLD)],
-    'Calm water'),
-  level(2, 0.9, [hop(530, 310, { move: [90, 1.5] }), hop(200, 320), hop(470, 320, { move: [100, 1.6] }), hop(170, 330, { move: [70, 1.4] }), hop(540, 320), hop(370, 330, F), hop(200, 320, { move: [110, 1.5] }), hop(380, 310)],
-    'Fast water'),
-  level(3, 0.85, [hop(190, 330, { move: [90, 1.6] }), hop(520, 340, { move: [100, 1.7] }), hop(240, 340), hop(400, 350, F), hop(200, 340, { move: [110, 1.6], ...GOLD }), hop(480, 350, { move: [110, 1.8] }), hop(220, 340), hop(390, 340)],
-    'The rapids'),
-  level(3, 1, [hop(200, 270), hop(500, 280, { creature: 1.5 }), hop(230, 280, { move: [80, 1.2] }), hop(520, 300), hop(350, 290, F),
-    hop(500, 300, { creature: 1.6 }), hop(190, 300, { move: [90, 1.4] }), hop(500, 300, GOLD), hop(230, 310, { creature: 1.7 }), hop(400, 300)],
-    'Flock level: throw between the leaping fish!'),
+  level(3, 0.95, [hop(200, 260), hop(470, 270, bubble(2.1)), hop(280, 290), hop(490, 270), hop(270, 260, F), hop(480, 270, bubble(2.4)), hop(250, 290),
+    hop(510, 250), hop(260, 270, { ...GOLD, ...move(60, 1.2) }), hop(470, 270, bubble(2.7)), hop(290, 290)],
+    'Jump into the bubble!', { teach: true }),
+  level(3, 0.98, [hop(200, 260), hop(460, 270), hop(230, 270, move(60, 1.1)), hop(500, 270), hop(290, 260, F), hop(520, 270), hop(270, 270, bubble(2.3)), hop(440, 290),
+    hop(200, 270, GOLD), hop(470, 280, move(70, 1.2)), hop(240, 270), hop(460, 270)],
+    'The water is rising!\nKeep going up', { teach: true, ...RISING(114, 2) }),
+  level(3, 1, [hop(200, 270), hop(490, 280, owl(1.4)), hop(250, 280), hop(480, 270, bubble(2.2)), hop(280, 290, GOLD), hop(510, 280, owl(1.5)), hop(300, 260, F),
+    hop(520, 280, move(80, 1.3)), hop(250, 280, owl(1.6)), hop(460, 270, bubble(2.4)), hop(250, 290), hop(480, 280, owl(1.6)), hop(270, 270)],
+    'Leaping fish! Throw\nwhen they dive', { teach: true }),
+  level(5, 1.14, [hop(210, 250, GOLD), hop(470, 260, bubble(1.9)), hop(260, 290, GOLD), hop(490, 260, SPRING), hop(220, 440), hop(400, 250, { ...GOLD, ...F }),
+    hop(200, 260, bubble(2)), hop(430, 290, bubble(2.1)), hop(220, 290, GOLD), hop(490, 260, SPRING), hop(230, 450), hop(430, 250)],
+    'Bubbles and gold'),
+  level(4, 0.99, [hop(530, 280, move(90, 1.5)), hop(220, 280, owl(1.6)), hop(480, 280, bubble(2.5)), hop(250, 290, move(70, 1.2)), hop(500, 280, hive(2.1)), hop(260, 280, GOLD),
+    hop(440, 260, F), hop(200, 280, owl(1.7)), hop(490, 280, bubble(2.6)), hop(240, 290, GOLD), hop(510, 250), hop(220, 280, owl(1.8)), hop(480, 280, move(90, 1.5)), hop(260, 270)],
+    'Fast water', { misses: 2 }),
+  level(4, 0.94, [hop(200, 270), hop(480, 280, move(70, 1.3)), hop(230, 270, GOLD), hop(490, 280, owl(1.6)), hop(260, 280), hop(440, 260, F), hop(210, 280, bubble(2.6)), hop(450, 290, { ...move(60, 1.2), ...GOLD }),
+    hop(220, 280, SPRING), hop(500, 460), hop(240, 280, owl(1.7)), hop(480, 280, GOLD), hop(210, 280, bubble(2.7)), hop(440, 290), hop(250, 270)],
+    'The rapids: do not stop!', { misses: 2, ...RISING(124, 1) }),
+  level(5, 1.05, [hop(200, 260, ACORN), hop(480, 270, tongue(1)), hop(250, 270, { ...ACORN, ...tongue(1) }), hop(430, 260, F), hop(200, 270, bubble(2.3)), hop(450, 290, ACORN),
+    hop(220, 270, tongue(1.1)), hop(490, 270, { ...ACORN, ...tongue(1.1) }), hop(260, 270), hop(470, 270, bubble(2.5)), hop(240, 290, ACORN), hop(480, 270, tongue(1.2)), hop(270, 270, { ...ACORN, ...tongue(1.2) }), hop(480, 260)],
+    'Perfect landings throw\nacorns at Gulp!', { teach: true, misses: 2, boss: { hits: 4, loop: 5 }, ...RISING(70, 1, false) }),
 ];
 
 const DESERT = [
@@ -246,9 +259,9 @@ const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min
 
 // A missed feather hangs once more (in a boss level, once a round) over the next nest with room for it, a quiet one if there is any.
 // This is that nest as it is then: wide, not slippery, and with the feather's place in `spot`. Or null.
-const BUSY = ['move', 'creature', 'gust', 'fade', 'hive', 'net', 'acorn', 'spring', 'choice'], LIVELY = ['home', 'honey', 'crumble', 'gold'];
+const BUSY = ['move', 'creature', 'gust', 'fade', 'hive', 'net', 'tongue', 'acorn', 'spring', 'bubble', 'choice'], LIVELY = ['home', 'honey', 'crumble', 'gold'];
 export function secondChance(prev, n, quiet) {
-  if (BUSY.some((k) => n[k]) || (quiet && LIVELY.some((k) => n[k])) || ['move', 'choice', 'crumble', 'spring'].some((k) => prev[k])) return null;
+  if (BUSY.some((k) => n[k]) || (quiet && LIVELY.some((k) => n[k])) || ['move', 'choice', 'crumble', 'spring', 'bubble'].some((k) => prev[k])) return null;
   const to = { ...n, scale: Math.max(n.scale, FEATHER_SCALE), ice: false, plain: n.plain || n.ice };
   const spot = featherSpot(prev, to, n.wind || 0);
   return spot && { ...to, sweet: onRing(n.sweet, spot), spot: { ...spot, rise: spot.y - prev.y } };

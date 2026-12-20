@@ -1,7 +1,9 @@
 // The card at the end of a Journey level, won or lost: the three feathers, what moved toward the next bird,
 // and one big button to carry on. It lives inside the UI scene, which owns leaving it.
-import { GAME_W, GAME_H } from '../utils/Constants.js';
+import { GAME_W, GAME_H, FONT } from '../utils/Constants.js';
 import { LEVELS } from '../utils/Levels.js';
+import { villainOf } from '../utils/Villains.js';
+import { ahead } from '../utils/Story.js';
 import { Save } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
@@ -53,6 +55,8 @@ export default class LevelResults {
     low.add(this.goalBox);
 
     this.next = button(ui, low, mid, 968, 520, 128, { text: 'NEXT', size: 56, sprigs: true, onTap: () => this.primary() });
+    this.ahead = ui.add.text(0, 34, '', { fontFamily: FONT, fontSize: '27px', fontStyle: '800', color: '#4a2a0c' }).setOrigin(0.5);
+    this.next.c.add(this.ahead);
     this.again = button(ui, low, mid, 1106, 460, 96, { kind: 'leaf', radius: 46, text: 'PLAY AGAIN', size: 36, onTap: () => this.ui.restart() });
     this.revive = button(ui, low, mid, 1106, 460, 96, { kind: 'leaf', radius: 46, text: '▶  SECOND CHANCE', size: 36, onTap: () => this.ui.secondChance() });
     this.home = button(ui, low, 215, 1212, 270, 96, { text: 'HOME', onTap: () => this.ui.goHome() });
@@ -81,8 +85,9 @@ export default class LevelResults {
     const r = this.ui.registry.get('result');
     const i = this.index;
     this.won = won;
+    const thief = villainOf(LEVELS[i].world).name;
     const name = 'LEVEL ' + (i + 1);
-    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'pinch' ? 'PINCH GOT THE EGG!' : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? 'THE WATER GOT IT!' : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
     if (this.title.width > 540) this.title.setScale(540 / this.title.width);
 
     const mask = won ? Save.feathers(i) : 0; // feathers are kept, so one won on an earlier try counts here too
@@ -98,7 +103,7 @@ export default class LevelResults {
         pic.setScale(0);
         this.ui.tweens.add({ targets: pic, scale: size, delay: 200 + k * 220, duration: 380, ease: 'Back.easeOut' });
       }
-      under.setText(['HOME', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : CREAM);
+      under.setText(['ARRIVED', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : CREAM);
     });
     this.note.setVisible(won);
     if (won) {
@@ -114,11 +119,14 @@ export default class LevelResults {
       this.far.setText(r.boss ? `${have} OF ${need} HITS` : `${have} OF ${need} NESTS`);
       this.ui.drawBar(this.farBar, 150, 404, 420, 32, Math.min(1, have / need), 0xc8f0a8);
       const left = need - have;
-      this.farNote.setText(r.boss ? (left > 0 ? `${left} MORE PERFECT${left > 1 ? 'S' : ''} TO BEAT PINCH` : 'PINCH WAS BEATEN. SO CLOSE!')
-        : left === 1 ? 'ONE NEST FROM HOME' : left + ' NESTS FROM HOME');
+      this.farNote.setText(r.boss ? (left > 0 ? `${left} MORE PERFECT${left > 1 ? 'S' : ''} TO BEAT ${thief}` : thief + ' WAS BEATEN. SO CLOSE!')
+        : left === 1 ? 'ONE NEST TO GO' : left + ' NESTS TO GO');
     }
 
     this.next.txt.setText(!won ? 'TRY AGAIN' : i + 1 < LEVELS.length ? 'NEXT LEVEL' : 'ALL LEVELS');
+    const way = won ? ahead(i) : ''; // how far it still is to the family
+    this.ahead.setText(way);
+    this.next.txt.y = way ? -16 : 0;
     const offer = !won && YT.adsAvailable && !this.ui.registry.get('reviveUsed') && r.landed >= REVIVE_MIN_NESTS;
     this.revive.setEnabled(offer);
     this.again.setEnabled(won);

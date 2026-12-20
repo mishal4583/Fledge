@@ -82,7 +82,16 @@ export default class AudioManager {
   pop() { this.tone({ freq: 520, end: 880, dur: 0.08, type: 'triangle', vol: 0.12 }); }
   danger() { this.tone({ freq: 130, end: 80, dur: 0.12, type: 'triangle', vol: 0.16 }); }
   boing() { this.tone({ freq: 180, end: 620, dur: 0.22, type: 'sine', vol: 0.14 }); }
+  bubble() { [420, 560, 760].forEach((f, i) => this.tone({ freq: f, end: f * 1.5, dur: 0.09, vol: 0.09, delay: i * 0.07 })); }
+  splash() { this.noise({ dur: 0.4, vol: 0.16, from: 1800, to: 300 }); this.tone({ freq: 240, end: 90, dur: 0.22, vol: 0.12 }); }
   flap() { this.noise({ dur: 0.12, vol: 0.08, from: 1400, to: 700 }); }
+  crack() { this.noise({ dur: 0.07, vol: 0.14, from: 2600, to: 900 }); this.tone({ freq: 900, end: 420, dur: 0.05, type: 'triangle', vol: 0.08 }); }
+  // a shell opens: a pop, then a rising little tune with a chirp on top
+  hatch() {
+    this.noise({ dur: 0.16, vol: 0.14, from: 900, to: 3200 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone({ freq: f, dur: 0.24, vol: 0.1, delay: 0.08 + i * 0.1 }));
+    [0.62, 0.78].forEach((delay) => this.tone({ freq: 1900, end: 2700, dur: 0.08, vol: 0.06, delay }));
+  }
   whoosh() { this.noise({ dur: 0.28, vol: 0.07, from: 500, to: 2200 }); }
   // Every landing sings a random solfege note — chains become little melodies.
   land() {

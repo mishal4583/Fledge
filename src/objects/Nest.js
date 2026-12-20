@@ -1,7 +1,9 @@
+import Bubble from './Bubble.js';
+
 // Nests have personalities: normal, flower (petals + pollen), bee (orbiting bees),
 // frozen (frost tint + slippery wiggle). Textures are 176x136, rim at y=48 → sprites at y+20.
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, bubble = 0 } = {}) {
     this.scene = scene;
     this.plain = plain; // the shared wicker nest even where the world has its own
     this.spring = spring; // a mushroom instead of a nest
@@ -37,6 +39,10 @@ export default class Nest {
     if (home) this.flag = scene.add.image(x + 70 * scale, y - 18 * scale, 'home_flag').setOrigin(0.5, 1).setDepth(4.9);
     this.flag?.setScale((142 * scale) / this.flag.height);
     if (honey) this.honey = scene.add.image(x, y + 20, 'honey_drip').setDepth(7.05).setScale(scale);
+    if (bubble) { // nothing but a bubble: the nest is only there to be landed in
+      this.bubble = new Bubble(scene, this, bubble);
+      this.back.setVisible(false); this.front.setVisible(false);
+    }
     this.setWorld(world);
   }
   // the egg has pulled itself out of the honey
@@ -57,7 +63,7 @@ export default class Nest {
     this.skin();
     const key = world && world.art && tex.exists('branch_' + world.art) ? 'branch_' + world.art : 'branch';
     // A perch from the nearer edge holds up a still nest (painted art only).
-    if (this.moving || !tex.exists(key)) return;
+    if (this.moving || this.bubble || !tex.exists(key)) return;
     const left = this.baseX < 360;
     if (!this.branch) {
       this.branch = this.scene.add.image(left ? -20 : 740, this.baseY + 20 + 29 * this.scaleVal, key)
@@ -130,6 +136,7 @@ export default class Nest {
     const nx = this.xAt(t);
     this.back.x = nx; this.front.x = nx;
     if (this.honey) this.honey.x = nx;
+    this.bubble?.float(nx, t);
     if (this.tag) this.tag.x = nx;
     if (this.type === 'flower') {
       this.extras.forEach((p, i) => { p.x = nx + this.petalOff[i][0] * this.scaleVal; });
@@ -165,7 +172,7 @@ export default class Nest {
     this._recoilTween = this.scene.tweens.add({ targets: [this.back, this.front], y: this.baseY + 30, duration: 80, yoyo: true, ease: 'Sine.easeOut' });
   }
   fadeOut() {
-    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag, this.honey].filter(Boolean);
+    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag, this.honey, this.bubble?.pic].filter(Boolean);
     this.scene.tweens.add({ targets: all, alpha: 0, duration: 350, onComplete: () => this.destroy() });
   }
   destroy() {
@@ -175,5 +182,6 @@ export default class Nest {
     if (this.branch) this.branch.destroy();
     this.flag?.destroy();
     this.honey?.destroy();
+    this.bubble?.destroy();
   }
 }

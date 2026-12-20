@@ -5,14 +5,19 @@ import Nest from '../objects/Nest.js';
 import Egg from '../objects/Egg.js';
 import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG } from '../utils/Designs.js';
 import DifficultyManager from '../managers/DifficultyManager.js';
-import Threat, { HIVE, NET } from '../objects/Threat.js';
-import Pinch from '../objects/Pinch.js';
+import Threat, { HIVE, NET, TONGUE } from '../objects/Threat.js';
+import Villain from '../objects/Villain.js';
+import Flood from '../objects/Flood.js';
+import { villainOf } from '../utils/Villains.js';
+import Passenger from '../objects/Passenger.js';
+import Family from '../objects/Family.js';
 import { WORLDS, worldIndexAt, dailyStartWorld } from '../utils/Worlds.js';
 import Backdrop from '../objects/Backdrop.js';
 import { view, pauseSpot, hudInset, onLayout } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, FLUTTER, kOf, truePower, flightTime, aim, landing } from '../utils/Throw.js';
 import { layout, secondChance, LEVELS, PER_WORLD, CHOICE_RISE, CHOICE_SCALE, FLUTTER_FROM } from '../utils/Levels.js';
+import { carries, isEnding, isReunion, isStolen, lostTex, meets, parentTex, petals } from '../utils/Story.js';
 
 const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed in it
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
@@ -40,6 +45,7 @@ export default class GameScene extends Phaser.Scene {
     // Journey: a fixed course of nests. Endless and daily runs have no level.
     this.levelIndex = this.registry.get('level') ?? null;
     this.level = this.levelIndex === null ? null : layout(this.levelIndex);
+    this.banners = [];
     this.perfects = 0; this.feather = null; this.featherHeld = false; this.featherGot = false;
     const ease = this.level && Save.failsAt(this.levelIndex) >= EASE_AFTER;
     this.sweepSec = ease ? SWEEP_SEC * 1.25 : SWEEP_SEC;
@@ -52,7 +58,7 @@ export default class GameScene extends Phaser.Scene {
     this.sweet = POWER_CENTER;      // where this throw's gold spot sits on the ring
     this.flutterOn = this.level !== null && this.levelIndex >= FLUTTER_FROM;
     this.fluttered = false; this.sprung = false;
-    this.pinch = null; this.hits = 0; this.cause = null;
+    this.villain = null; this.flood = null; this.hits = 0; this.cause = null; this.rides = 0; this.dropping = false;
     this.ease = ease;
     // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
     // so the course is the same for everyone that day no matter which choices a player made earlier.
@@ -107,7 +113,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.setShell(...this.eggShell());
     this.makeBuddy();
     this.state = 'idle';
-    this.makePinch();
+    this.makeVillain();
     this.power = 0; this.powerDir = 1;
     this.meter = this.add.graphics().setDepth(9);
     this.markPic = this.add.image(0, 0, 'feather_gold').setDepth(9.1).setVisible(false); // sits by the orange mark
@@ -121,6 +127,7 @@ export default class GameScene extends Phaser.Scene {
     this.trail = this.add.particles(0, 0, 'dot', {
       follow: this.egg, lifespan: 320, frequency: 22, scale: { start: 1.1, end: 0 }, alpha: { start: 0.8, end: 0 }, emitting: false,
     }).setDepth(5.5);
+    this.startStory();
     this.leaves = [];
     this.makeWeather();
     this.cameoT = 5;
@@ -158,6 +165,7 @@ export default class GameScene extends Phaser.Scene {
     [this.fol2, this.fol1].forEach((f) => f.setPosition(w / 2, h / 2).setSize(w, h));
     this.overlay.setPosition(w / 2, h / 2).setSize(w * 1.2, h * 1.2);
     this.coachTxt.y = h - 240;
+    this.flood?.layout();
     this.makeWeather();
     this.makeAmbient();
   }
@@ -196,7 +204,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Risk vs reward: sometimes offer a second, harder, +3 nest.
     this.choiceNests = null;
-    if (!breather && rnd() < p.choiceChance && !brings(1)) { // the breather, and a first mover, come alone
+    if (!breather && rnd() < p.choiceChance && ![1, 2, 3, 4].some(brings)) { // the breather, and a stage's new thing, come alone
       let hx;
       do { hx = between(110, GAME_W - 110); } while (Math.abs(hx - x) < 220);
       const hard = this.spawnNest(hx, y - 130, { scale: p.nestScale * 0.72, moving: null, type: 'normal', bonus: 3 });
@@ -239,8 +247,9 @@ export default class GameScene extends Phaser.Scene {
     const h = next.again && !this.featherGot ? next.again : next; // the feather was missed: here it is again
     const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: (this.levelIndex + i) * 1.7 } : null;
     const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : 'normal';
-    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey });
+    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey, bubble: h.bubble });
     n.icy = !!h.ice; n.home = h.home;
+    if (h.home && isReunion(this.level.step)) this.family.seat(n);
     this.sweet = h.sweet;
     if (h.acorn) this.hangAcorn(n);
     if (h.crumble) n.setCrumbly();
@@ -259,16 +268,18 @@ export default class GameScene extends Phaser.Scene {
     this.nextGolden = !!h.gold;
     if (h.creature) this.threat = new Threat(this, this.world.threat, this.current, n, h.creature, i * 2.1, this.clock);
     if (h.hive) this.threat = new Threat(this, HIVE, this.current, n, h.hive, i * 2.1, this.clock);
-    if (h.net) {
-      const side = (this.current.baseX + n.baseX) / 2 < GAME_W / 2 ? 1 : -1; // the side Pinch hovers on
-      this.threat = new Threat(this, NET, this.current, n, h.net * (1 + this.hits * 0.12), -this.clock * h.net * (1 + this.hits * 0.12) * 2.166, this.clock, side);
+    const thrown = h.net || h.tongue;
+    if (thrown) { // what the thief throws across: quicker with every hit he has taken
+      const side = (this.current.baseX + n.baseX) / 2 < GAME_W / 2 ? 1 : -1; // the side he hovers on
+      const speed = thrown * (1 + this.hits * 0.12);
+      this.threat = new Threat(this, h.net ? NET : TONGUE, this.current, n, speed, -this.clock * speed * 2.166, this.clock, side);
     }
     if (this.level.feather?.hop === i) this.hangFeather(this.level.feather);
     else if (h.spot) this.hangFeather(h.spot);
     return n;
   }
 
-  // The hop to come. A boss level goes round its course until Pinch is beaten, and only then leads home.
+  // The hop to come. A boss level goes round its course until the thief is beaten, and only then leads home.
   hopAt(i) {
     const { nests, boss } = this.level;
     if (!boss) return nests[i];
@@ -283,36 +294,44 @@ export default class GameScene extends Phaser.Scene {
     return nests[boss.loop + ((i - last) % (last - boss.loop))];
   }
 
-  // ---- Pinch, the egg thief ----
+  // ---- the egg thief of this world, and rising water ----
 
-  makePinch() {
+  makeVillain() {
     const l = this.level;
-    if (!l || (!l.chase && !l.boss)) return;
-    this.pinch = new Pinch(this, { mode: l.boss ? 'boss' : 'climb', ...(l.chase || {}), ease: this.ease ? 0.75 : 1 });
+    if (!l || (!l.chase && !l.boss && !l.flood)) return;
+    const loot = isStolen(l) ? lostTex(this, this.worldIdx) : null, ease = this.ease ? 0.75 : 1;
+    if (l.flood) this.flood = new Flood(this, { ...l.flood, ease });
+    if (l.chase || l.boss || l.flood.rider) {
+      this.villain = new Villain(this, villainOf(this.worldIdx), { mode: l.boss ? 'boss' : l.chase ? 'climb' : 'ride', ...(l.chase || {}), ease, loot });
+    }
   }
 
-  updatePinch(dt, t) {
-    const p = this.pinch;
-    if (!p || this.state === 'won' || this.state === 'over') return;
-    if (!p.awake && this.hits < (this.level.boss?.hits ?? 1) && this.landed >= (this.level.chase?.from ?? 0)) {
-      p.wake();
-      const say = () => { if (this.state !== 'won' && this.state !== 'over') this.banner(330, this.level.boss ? 'BEAT PINCH!' : 'PINCH IS AFTER YOU!', '#ffb95e', 60); };
-      this.time.delayedCall(this.level.boss ? 1900 : 0, say); // after the level's name has gone
+  updateVillain(dt, t) {
+    const v = this.villain, f = this.flood, l = this.level;
+    if ((!v && !f) || this.state === 'won' || this.state === 'over') return;
+    const beaten = l.boss && this.hits >= l.boss.hits, start = l.chase?.from ?? l.flood?.from ?? 0;
+    if (!beaten && f && !f.awake && this.landed >= l.flood.from) f.wake();
+    if (!beaten && v && !v.awake && this.landed >= (l.boss ? 0 : start)) {
+      v.wake();
+      const say = () => { if (this.state !== 'won' && this.state !== 'over') this.banner(330, l.boss ? 'BEAT ' + v.who.name + '!' : v.who.after, '#ffb95e', 60); };
+      this.time.delayedCall(l.boss ? 1900 : 0, say); // after the level's name has gone
       this.audio.danger();
     }
-    const sitting = this.state === 'idle' || this.state === 'charging';
-    if (p.update(dt, t, sitting)) this.grabbed();
+    const sitting = this.state === 'idle' || this.state === 'charging' || this.state === 'riding';
+    const wet = f?.update(dt, t, sitting), taken = v?.update(dt, t, sitting); // the water first: he may be sitting on it
+    if (wet) { this.flood.splash(this.egg.x); this.grabbed('SPLASH!', l.flood.rider ? 'villain' : 'flood'); }
+    else if (taken) this.grabbed();
     else if (sitting) {
-      if (p.near) this.egg.setMood('scared');
+      if (v?.near || f?.near) this.egg.setMood('scared');
       else if (this.egg.mood === 'scared') this.egg.setMood('idle');
     }
   }
 
-  // His net closes on the egg: that costs a miss, or the level.
-  grabbed() {
+  // His net closes on the egg, or the water reaches it: that costs a miss, or the level.
+  grabbed(word = 'GRABBED!', cause = 'villain') {
     this.cancelCharge();
-    this.popup(this.current.x, this.current.baseY - 120, 'GRABBED!', '#ffb95e', 52);
-    this.cause = 'pinch';
+    this.popup(this.egg.x, this.egg.y - 104, word, '#ffb95e', 52);
+    this.cause = cause;
     if ((this.registry.get('lives') || 0) > 0) {
       this.registry.set('lives', this.registry.get('lives') - 1);
       this.audio.fail();
@@ -320,7 +339,7 @@ export default class GameScene extends Phaser.Scene {
       this.revive();
       return;
     }
-    this.pinch.win();
+    this.villain?.win();
     this.missRatio = null;
     this.gameOver();
   }
@@ -337,49 +356,89 @@ export default class GameScene extends Phaser.Scene {
     if (!a) return;
     n.acorn = null;
     this.tweens.killTweensOf(a);
-    if (!perfect || !this.pinch.awake) {
+    if (!perfect || !this.villain.awake) {
       this.tweens.add({ targets: a, y: a.y + 260, angle: 200, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => a.destroy() });
       return;
     }
     this.hits++; // counted at once: the next nest depends on it
-    const last = this.hits >= this.level.boss.hits, [x, y] = this.pinch.middle;
+    const last = this.hits >= this.level.boss.hits, [x, y] = this.villain.middle;
     this.tweens.add({
       targets: a, x, y, angle: 720, duration: 300, ease: 'Quad.easeIn',
       onComplete: () => {
         a.destroy();
         this.burst(x, y, true, 0xffd76a);
-        this.popup(x, y - 60, last ? 'GOT HIM!' : 'BONK!', '#ffd76a', 52);
+        this.popup(x, y - 60, last ? 'GOT THE EGG!' : 'BONK!', '#ffd76a', 52);
         this.audio.lucky();
         this.cameras.main.shake(140, 0.005);
-        if (last) this.pinch.fall(); else this.pinch.knock(1.4);
+        this.flood?.shove(170);
+        if (!last) { this.villain.knock(1.4); return; }
+        this.takeEgg(...this.villain.dropLoot()); // won back: it comes flying over
+        this.passenger.hurry = 2;
+        this.villain.fall();
+        this.flood?.leave();
       },
     });
   }
 
-  // The end of the very first level: Pinch floats up past the nest with a chick in a cage. No words needed.
-  stealChick(nest) {
-    const x = nest.x < GAME_W / 2 ? 560 : 160, y = this.camY + view.h + 40;
+  // The thief floats up past the nest with his cage (or bubble): empty the first time he is seen, later with an egg in it.
+  passBy(nest, loot = null) {
+    const who = villainOf(this.worldIdx), x = nest.x < GAME_W / 2 ? 560 : 160, y = this.camY + view.h + 40;
     const c = this.add.container(x, y).setDepth(32);
-    const thief = this.add.image(0, 0, 'pinch_win'), chick = this.add.image(0, 196, 'chick_meadow'), cage = this.add.image(0, 190, 'cage');
-    thief.setScale(250 / thief.height); chick.setScale(70 / chick.height); cage.setScale(120 / cage.height);
-    c.add([thief, chick, cage]);
+    const put = (dy, key, tall) => { const p = this.add.image(0, dy, key); c.add(p.setScale(tall / p.height)); };
+    const dy = who.at[1] > 0 ? 190 : -176;
+    put(0, who.id + '_win', 250);
+    if (loot) put(dy + 8, loot, 62);
+    put(dy, who.holder, 120);
     this.tweens.add({ targets: c, y: y - view.h - 420, duration: 2300, ease: 'Sine.easeIn', onComplete: () => c.destroy() });
     this.tweens.add({ targets: c, angle: { from: -4, to: 4 }, duration: 380, yoyo: true, repeat: -1 });
     this.time.delayedCall(700, () => this.audio.danger());
   }
 
-  // Pinch is beaten: the cage comes down, opens, and the chick joins the egg.
-  freeChick(nest) {
-    Save.saveChick(this.level.world);
-    const x = nest.x + (nest.x < GAME_W / 2 ? 190 : -190), y = nest.baseY - 60;
-    const key = 'chick_' + this.world.id;
-    const chick = this.add.image(x, y - 600, this.textures.exists(key) ? key : 'chick_meadow').setDepth(31);
-    const cage = this.add.image(x, y - 604, 'cage').setDepth(31.1);
-    chick.setScale(84 / chick.height); cage.setScale(150 / cage.height);
-    this.tweens.add({ targets: [chick, cage], y: '+=600', duration: 800, ease: 'Bounce.easeOut' });
-    this.tweens.add({ targets: cage, y: '-=40', alpha: 0, scale: cage.scale * 1.4, delay: 900, duration: 300 });
-    this.tweens.add({ targets: chick, y: y - 70, delay: 950, duration: 240, yoyo: true, repeat: 5, ease: 'Quad.easeOut' });
-    this.time.delayedCall(900, () => { this.burst(x, y, true, 0xffe9a8); this.audio.golden(); this.banner(430, 'CHICK SAVED!', '#c8f0a8', 64); });
+  // ---- the little egg and its family (see utils/Story.js) ----
+
+  get bossAhead() { return LEVELS[this.level.world * PER_WORLD + PER_WORLD - 1].boss; }
+
+  startStory() {
+    this.passenger = null; this.fallTween = null;
+    this.family = new Family(this);
+    this.egg.setMark(petals());
+    if (!this.level) return;
+    const { x, baseY } = this.current;
+    if (carries(this.level)) this.takeEgg(x + 44, baseY - 8);
+    if (this.levelIndex === 0 && Save.isNew) { this.fallIn(); return; }
+    // the first time only: where the new little egg wants to go, or who has it
+    if (!meets(this.level) || Save.levelDone(this.levelIndex) || Save.failsAt(this.levelIndex)) return;
+    const thought = this.passenger ? [[parentTex(this, this.worldIdx), 96, -22, 8], ['heart', 34, 46, -26]]
+      : [[lostTex(this, this.worldIdx), 50, 0, 14], [villainOf(this.worldIdx).holder, 104, 0, 4]];
+    this.time.delayedCall(500, () => this.family.think(x + 120, baseY - 190, thought));
+  }
+
+  // its shell shows how near its family is
+  takeEgg(x, y) { this.passenger = new Passenger(this, lostTex(this, this.worldIdx), x, y, this.level.step % 4); }
+
+  // The very first thing in the game: the egg drops out of the sky into a nest with a lost little egg in it.
+  // A press ends it at once, and is already the first throw.
+  fallIn() {
+    const { x, baseY } = this.current, rest = baseY - 16 * this.current.scaleVal;
+    this.state = 'falling';
+    this.egg.setPosition(x - 210, rest - 820);
+    this.egg.setMood('fly');
+    this.trail.start();
+    this.fallTween = this.tweens.add({ targets: this.egg, x, y: rest, rotation: Math.PI * 4, duration: 950, ease: 'Quad.easeIn', onComplete: () => this.fallen() });
+  }
+
+  fallen() {
+    if (this.state !== 'falling') return;
+    this.fallTween?.stop(); this.fallTween = null;
+    this.state = 'idle';
+    this.trail.stop();
+    this.egg.settle(this.current);
+    this.egg.setMood('happy');
+    this.current.bounce();
+    this.passenger?.hop();
+    this.audio.land();
+    this.burst(this.current.x, this.current.baseY - 10, true, 0xffe9a8);
+    this.family.hearts(this.current.x, this.current.baseY - 90, 3);
   }
 
   // A gust comes and goes, and turns about each time. It only changes while the egg is still: a throw keeps
@@ -475,23 +534,28 @@ export default class GameScene extends Phaser.Scene {
     this.wind = 0; this.registry.set('wind', 0);
     const l = this.level, i = this.levelIndex, flock = l.step === PER_WORLD - 1;
     const mask = 1 | (this.featherGot ? 2 : 0) | (this.perfects >= l.perfect ? 4 : 0);
-    const first = !Save.levelDone(i);
+    const first = !Save.levelDone(i), reunion = isReunion(l.step);
     Save.levelWon(i, mask);
     if (flock) Save.reachWorld(l.world); // finishing a world wins its egg
     Save.flush();
     this.registry.set('result', { mask, landed: this.landed, total: l.nests.length, perfects: this.perfects, wanted: l.perfect, feather: (l.feather?.hop ?? 0) + 1 });
-    const all = i === LEVELS.length - 1;
-    this.banner(330, all ? 'JOURNEY COMPLETE!' : flock ? this.world.name + ' COMPLETE!' : 'HOME!', '#ffe08a', flock ? 62 : 90);
+    if (!reunion) this.banner(330, 'SAFE AND SOUND!', '#ffe08a', 76);
     this.audio.milestone(5);
     this.cameras.main.flash(160, 255, 236, 170);
     [0, 220, 440].forEach((d, k) => this.time.delayedCall(d, () => this.burst(nest.x + (k - 1) * 90, nest.baseY - 60, true, 0xffe9a8)));
-    if (flock) this.flyFlock(nest);
     if (hatched >= 0) this.hatch(hatched, nest);
     const steal = i === 0 && first;
-    if (steal) this.stealChick(nest);
-    if (l.boss) this.freeChick(nest);
-    this.pinch?.leave();
-    this.time.delayedCall(l.boss ? 2900 : steal ? 2400 : flock ? 1900 : 1100, () => this.registry.set('state', 'won'));
+    if (steal) this.passBy(nest);
+    this.villain?.leave();
+    this.flood?.leave();
+    const ms = isEnding(l) ? this.family.ending(nest) : reunion ? this.family.reunion(nest, this.passenger) : steal ? 2400 : 1100;
+    if (reunion) this.passenger = null;
+    this.skipFrom = this.time.now + 1400; // a press after this goes straight to the results
+    this.time.delayedCall(ms, () => this.showResults());
+  }
+
+  showResults() {
+    if (this.state === 'won') this.registry.set('state', 'won');
   }
 
   // the end of a world: the birds you have hatched fly past
@@ -514,7 +578,9 @@ export default class GameScene extends Phaser.Scene {
     // The pause button owns exactly its own rectangle; every other press charges.
     const btn = pauseSpot(), px = pointer.x - view.ox; // px: in the play column's coordinates
     if (Math.abs(px - btn.x) <= btn.size / 2 && Math.abs(pointer.y - hudInset() - btn.y) <= btn.size / 2) return;
+    if (this.state === 'riding') { this.popBubble(); return; }
     if (flying) { this.flutter(); return; }
+    if (this.state === 'won') { this.skipStory(); return; }
     if (this.choiceNests && this.state === 'idle') {
       const [a, b] = this.choiceNests;
       this.targetNest = Math.abs(px - a.x) < Math.abs(px - b.x) ? a : b;
@@ -525,8 +591,10 @@ export default class GameScene extends Phaser.Scene {
   onKeySpace(e) {
     if (e && e.repeat) return;
     this.audio.init();
-    if (this.state === 'flying') this.flutter(); else this.beginCharge();
+    if (this.state === 'riding') this.popBubble(); else if (this.state === 'flying') this.flutter(); else if (this.state === 'won') this.skipStory(); else this.beginCharge();
   }
+
+  skipStory() { if (this.registry.get('state') === 'playing' && this.time.now > this.skipFrom) this.showResults(); }
 
   pickChoice(dir) {
     if (this.registry.get('state') !== 'playing') return;
@@ -546,6 +614,7 @@ export default class GameScene extends Phaser.Scene {
   beginCharge() {
     if (this.time.now < this.inputLockUntil) return;
     if (this.registry.get('state') !== 'playing') return;
+    if (this.state === 'falling') this.fallen();
     if (this.state !== 'idle') return;
     this.state = 'charging';
     this.power = 0.15; this.powerDir = 1;
@@ -571,7 +640,7 @@ export default class GameScene extends Phaser.Scene {
   // A tap in the air: one small hop upward. It saves a throw that falls short and reaches what hangs high, but
   // a landing after it is never perfect.
   flutter() {
-    if (!this.flutterOn || this.fluttered || this.sprung || this.noLand || this.registry.get('state') !== 'playing') return;
+    if (!this.flutterOn || this.fluttered || this.sprung || this.dropping || this.noLand || this.registry.get('state') !== 'playing') return;
     if (this.aboutToLand()) return;
     this.fluttered = true;
     this.egg.vy -= FLUTTER;
@@ -590,6 +659,31 @@ export default class GameScene extends Phaser.Scene {
     return false;
   }
 
+  // Up in a bubble, swaying over the next nest. A tap (or waiting too long) lets the egg drop.
+  startRide() {
+    this.state = 'riding';
+    this.rides++;
+    this.sprung = false; this.fluttered = false; this.dropping = false; this.cause = null;
+    this.noLand = null; this.crossed = false; this.missRatio = null;
+    this.current.bubble.board(this.egg, this.targetNest);
+    this.egg.setMood('happy');
+    this.audio.bubble();
+  }
+
+  popBubble() {
+    const b = this.current.bubble;
+    if (this.state !== 'riding' || !b.ready || this.registry.get('state') !== 'playing') return;
+    b.pop();
+    this.burst(this.egg.x, this.egg.y - 10, false, 0xd8f6ff);
+    this.meter.clear();
+    this.stopHop();
+    this.flightWind = 0; this.dropping = true;
+    this.throws++;
+    this.egg.launch(0, 0);
+    this.state = 'flying';
+    this.audio.pop();
+  }
+
   springSoon(ms) {
     this.state = 'settling';
     this.time.delayedCall(ms, () => this.springUp());
@@ -600,7 +694,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.state !== 'settling') return;
     this.stopHop();
     const T = this.computeT(), v = this.aimVelocity(T), m = this.current;
-    this.sprung = true; this.fluttered = false;
+    this.sprung = true; this.fluttered = false; this.dropping = false;
     this.noLand = null; this.crossed = false; this.missRatio = null;
     this.flightWind = this.wind;
     this.egg.launch(v.x, v.y);
@@ -623,7 +717,7 @@ export default class GameScene extends Phaser.Scene {
   stopHop() {
     if (!this.hopTween) return;
     this.hopTween.stop(); this.hopTween = null;
-    this.egg.y = this.current.baseY - 16 * this.current.scaleVal;
+    if (this.state !== 'riding') this.egg.y = this.current.baseY - 16 * this.current.scaleVal;
   }
 
   launch() {
@@ -640,7 +734,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.launch(v.x * k, v.y * k);
     this.throws++;
     this.featherHeld = false;
-    this.fluttered = false; this.sprung = false; this.cause = null;
+    this.fluttered = false; this.sprung = false; this.dropping = false; this.cause = null;
     this.crossed = false; this.missRatio = null;
     this.state = 'flying';
     this.meter.clear();
@@ -656,13 +750,20 @@ export default class GameScene extends Phaser.Scene {
     if (this.threat) this.threat.update(t);
     this.updateCrumble(dt, t);
     this.updateGust();
-    this.updatePinch(dt, t);
+    this.updateVillain(dt, t);
 
     if (this.state === 'idle' || this.state === 'charging') {
       this.egg.x = this.current.x;
       this.egg.y = this.current.baseY - 16 * this.current.scaleVal;
     } else if (this.state === 'settling') {
       this.egg.x = this.current.x; // keep riding a moving nest while settle tweens play
+    }
+    if (this.state === 'riding') {
+      const b = this.current.bubble;
+      b.ride(dt, t, this.egg);
+      this.meter.clear();
+      b.guide(this.meter, this.egg, t);
+      if (b.over) this.popBubble();
     }
     if (this.state === 'charging') {
       this.power += this.powerDir * dt / this.sweepSec;
@@ -687,11 +788,13 @@ export default class GameScene extends Phaser.Scene {
       }
       if (this.state === 'flying') {
         this.egg.setMood(this.egg.vy > 0 && this.egg.y > this.targetNest.baseY + 50 ? 'scared' : 'fly');
-        if (this.egg.y > this.camY + view.h + 120) this.gameOver();
+        if (this.flood?.swallows(this.egg)) { this.flood.splash(this.egg.x); this.gameOver(); }
+        else if (this.egg.y > this.camY + view.h + 120) this.gameOver();
       }
     }
     if (this.state !== 'charging') this.markPic.setVisible(false);
     this.egg.tick(dt);
+    this.passenger?.follow(dt, t, this.egg, this.current, this.state === 'flying' || this.state === 'riding');
     this.placeBuddy(t);
     this.updateCoach();
 
@@ -709,6 +812,7 @@ export default class GameScene extends Phaser.Scene {
   desiredScroll() {
     let focus = (this.current.baseY + this.targetNest.baseY) / 2;
     if (this.state === 'charging') focus -= 46 * this.power; // anticipation
+    if (this.state === 'riding') focus = Math.min(focus, this.egg.y + 130);
     if (this.state === 'flying') focus = Math.min(focus, this.egg.y + 200);
     return focus - (view.h - GAME_H * 0.48); // a taller screen shows more sky above
   }
@@ -765,7 +869,8 @@ export default class GameScene extends Phaser.Scene {
   checkLanding() {
     if (this.egg.vy <= 0 || this.noLand === 'all') return;
     // a bonked egg can only drop back into the nest it came from
-    const cands = this.noLand === 'target' ? [this.current]
+    const cands = this.current.bubble ? [this.targetNest] // it has popped: nothing to fall back into
+      : this.noLand === 'target' ? [this.current]
       : this.choiceNests ? [...this.choiceNests, this.current] : [this.targetNest, this.current];
     for (const n of cands) {
       if (n !== this.current && !n.solid(this.clock)) continue; // a moon nest that is away catches nothing
@@ -823,7 +928,7 @@ export default class GameScene extends Phaser.Scene {
     this.time.delayedCall(750, () => { if (this.state === 'idle' || this.state === 'settling') this.egg.setMood('idle'); });
 
     if (perfect) this.streak++; else if (!sprung) this.streak = 0;
-    if (perfect) this.pinch?.shove();
+    if (perfect) this.villain?.shove();
     const comboMult = Math.min(5, 1 + this.streak);
     this.trail.stop();
     const dodged = !!this.threat && this.threat.def === this.world.threat;
@@ -860,6 +965,7 @@ export default class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: this.egg, rotation: { from: -0.16, to: 0.16 }, duration: 110, yoyo: true, repeat: 2, onComplete: () => { this.egg.rotation = 0; } });
     }
     n.bounce();
+    this.passenger?.hop();
     this.burst(n.x, n.baseY - 10, perfect, fx.tint);
     this.audio.land();
     if (golden) this.audio.golden();
@@ -891,6 +997,7 @@ export default class GameScene extends Phaser.Scene {
     if (hatched >= 0) this.hatch(hatched, n);
     this.moveBuddy();
     if (n.spring) { this.springSoon(150); return; }
+    if (n.bubble) { this.startRide(); return; }
     if (n.sticky) this.popup(n.x, n.baseY - 60, 'STICKY!', '#ffe08a', 34);
     this.time.delayedCall(220, () => { if (this.state === 'settling') this.state = 'idle'; });
   }
@@ -935,11 +1042,14 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.flash(160, 255, 236, 170);
   }
 
+  // A new banner takes the place of one still standing at that height.
   banner(y, text, color, size) {
+    this.banners = this.banners.filter((b) => b.active && (b.slot !== y || b.destroy()));
     const t = this.add.text(GAME_W / 2, y + hudInset(), text, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
       .setOrigin(0.5).setScrollFactor(1, 0).setDepth(40).setStroke('#57703f', 8);
     const fit = Math.min(1, (GAME_W - 40) / t.width);
-    t.setScale(0.4 * fit);
+    t.setScale(0.4 * fit).slot = y;
+    this.banners.push(t);
     this.tweens.add({ targets: t, scale: fit, duration: 240, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, y: '-=40', delay: 1500, duration: 450, onComplete: () => t.destroy() });
   }
@@ -961,7 +1071,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   placeBuddy(t) {
-    if (!this.buddy || this.buddyHop > 0) return;
+    if (!this.buddy || this.buddyHop > 0 || this.current.bubble) return; // nothing to perch on beside a bubble
     const [x, y] = this.buddySpot();
     this.buddy.setPosition(x, y + Math.sin(t * 3) * 3).setFlipX(this.buddySide > 0);
   }
@@ -969,7 +1079,7 @@ export default class GameScene extends Phaser.Scene {
   // hops over to the nest just landed in, following it if it moves
   moveBuddy() {
     const bird = this.buddy;
-    if (!bird) return;
+    if (!bird || this.current.bubble) return;
     this.buddySide = this.current.x < GAME_W / 2 ? 1 : -1;
     const x0 = bird.x, y0 = bird.y, hop = { t: 0 };
     bird.setFlipX(this.buddySpot()[0] < x0);
@@ -1003,7 +1113,7 @@ export default class GameScene extends Phaser.Scene {
     this.egg.vx *= -0.35;
     this.egg.vy = Math.max(120, this.egg.vy * 0.2);
     this.egg.setMood('scared');
-    this.popup(this.egg.x, this.egg.y - 40, 'BONK!', '#ffb95e', 44);
+    this.popup(this.egg.x, this.egg.y - 40, this.threat.def.word ?? 'BONK!', '#ffb95e', 44);
     this.audio.lucky();
     this.cameras.main.shake(140, 0.005);
   }
@@ -1025,6 +1135,7 @@ export default class GameScene extends Phaser.Scene {
   popup(x, y, txt, color, size = 42) {
     const t = this.add.text(x, y, txt, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
       .setOrigin(0.5).setDepth(30).setStroke('#57703f', 6).setScale(0.6);
+    t.x = Phaser.Math.Clamp(x, t.width / 2 + 10, GAME_W - t.width / 2 - 10); // never cut off at the side
     this.tweens.add({ targets: t, scale: 1, duration: 140, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: y - 80, alpha: 0, duration: 900, delay: 120, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
@@ -1085,8 +1196,9 @@ export default class GameScene extends Phaser.Scene {
     this.egg.rotation = 0; this.egg.setScale(this.egg.base).setAlpha(1);
     this.noLand = null; this.crumbleT = null;
     this.returnFeather();
-    this.pinch?.knock();
-    this.sprung = false; this.cause = null;
+    this.villain?.knock();
+    this.flood?.knock();
+    this.sprung = false; this.dropping = false; this.cause = null;
     this.trail.stop();
     this.current.restore();
     this.egg.setMood('idle');
@@ -1096,6 +1208,10 @@ export default class GameScene extends Phaser.Scene {
     this.burst(this.current.x, this.current.baseY - 10, true, 0xffe9a8);
     this.audio.golden();
     if (this.current.spring) this.springSoon(500); // you never throw from a mushroom yourself
+    if (this.current.bubble) { // a new bubble where the old one was
+      this.egg.settle(this.current);
+      this.startRide();
+    }
   }
 
   // ---- first-throw coaching ----
@@ -1119,7 +1235,9 @@ export default class GameScene extends Phaser.Scene {
 
   updateCoach() {
     let msg = '';
-    if (this.lesson() && this.throws < 2 && !this.feather && (this.state === 'idle' || this.state === 'charging')) {
+    if (this.state === 'riding') {
+      if (this.rides <= 2) msg = words('TAP when you are\nover the nest!', 'Click or SPACE when\nyou are over the nest!');
+    } else if (this.lesson() && this.throws < 2 && !this.feather && (this.state === 'idle' || this.state === 'charging')) {
       msg = this.hint();
     } else if (this.feather?.high && !this.featherHeld && this.state !== 'settling' && !this.fluttered) {
       msg = words('Let go on gold, then TAP\nin the air to reach it!', 'Let go on gold, then click\nor SPACE in the air!');

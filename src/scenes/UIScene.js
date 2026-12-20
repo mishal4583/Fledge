@@ -9,6 +9,7 @@ import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js
 import KeyFocus from '../utils/KeyFocus.js';
 import LevelResults from './LevelResults.js';
 import { LEVELS } from '../utils/Levels.js';
+import { villainOf } from '../utils/Villains.js';
 import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 
@@ -447,7 +448,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   pauseGame() {
-    if (this.registry.get('state') !== 'playing') return;
+    if (this.registry.get('state') !== 'playing' || this.restarting) return;
     this.registry.set('state', 'paused');
     this.scene.get('Game')?.cancelCharge();
     this.scene.pause('Game');
@@ -520,6 +521,7 @@ export default class UIScene extends Phaser.Scene {
 
   replay() {
     this.scene.get('Game').scene.restart();
+    this.restarting = true; // until the next frame: a pause in between would freeze the new run for good
     this.startTally();
   }
 
@@ -589,7 +591,7 @@ export default class UIScene extends Phaser.Scene {
     if (key === this._lvl) return;
     this._lvl = key;
     this.scoreTxt.setText(String(lv.index + 1));
-    this.bestLbl.setText(lv.boss ? 'HITS ON PINCH' : 'NESTS');
+    this.bestLbl.setText(lv.boss ? 'HITS ON ' + villainOf(LEVELS[lv.index].world).name : 'NESTS');
     this.bestTxt.setText(lv.boss ? lv.hits + '/' + lv.boss : lv.landed + '/' + lv.total);
     const has = [lv.boss ? lv.hits >= lv.boss : lv.landed >= lv.total, lv.feather, lv.perfects >= lv.wanted];
     this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52));
@@ -599,6 +601,7 @@ export default class UIScene extends Phaser.Scene {
 
   update() {
     const r = this.registry;
+    this.restarting = false;
     const n = r.get('landed') ?? 0;
     const world = r.get('world') ?? 0;
     if (n !== this._n || world !== this._world) {

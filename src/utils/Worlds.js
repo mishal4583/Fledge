@@ -67,9 +67,9 @@ export const WORLDS = [
     sound: { from: 900, to: 1600, wave: 'sine', pitch: 1, cutoff: 2400, gain: 0.035, chirps: false },
   },
   {
-    id: 'night', name: 'NIGHT', egg: 'egg_night', art: '', look: LOOK_NIGHT, windy: 0, fireflies: true, types: [0, 0, 0],
+    id: 'night', name: 'MAGIC FOREST', egg: 'egg_night', art: '', look: LOOK_NIGHT, windy: 0, fireflies: true, types: [0, 0, 0],
     stump: 0x4d568c, shade: 0x7f89c4,
-    ambient: { tex: 'dot', tints: [0xffffff], count: 0, vx: [0, 0], vy: [0, 0], spin: 0, sway: 0, scale: [0.1, 0.2], alpha: 0.5 },
+    ambient: { tex: 'dot', tints: [0x9ff5e0, 0xffc4f0, 0xffe9a8, 0xbfd0ff], count: 34, vx: [-12, 12], vy: [-46, -14], spin: 0, sway: 22, scale: [0.12, 0.34], alpha: 0.9 },
     burst: { tex: 'star', tint: 0xffe9a8, dust: 0xcbb8ff }, trail: 0xc8a8ff, halo: 0xbfa8ff,
     threat: { key: 'threat_night', kind: 'patrol', rx: 52, ry: 34, flap: true, hint: 'Wait for the bat to pass!' },
     sound: { from: 300, to: 150, wave: 'sine', pitch: 1.5, cutoff: 320, gain: 0.014, chirps: false },
