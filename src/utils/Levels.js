@@ -189,7 +189,7 @@ const AUTUMN = [
     ['Two nests! Tap near\nthe one you want', 'Two nests! Arrow keys\npick one']),
   level(5, 0.88, [hop(540, 270, fake(180)), hop(350, 270), hop(180, 270, fake(530)), hop(360, 280, owl(1.6)), hop(180, 260, F), hop(360, 280), hop(540, 270, fake(180)), hop(350, 280, GOLD),
     hop(170, 280, fake(520)), hop(360, 280, move(80, 1.3)), hop(540, 280, fake(180)), hop(350, 280, hive(2.2)), hop(180, 280, fake(540)), hop(350, 270)],
-    ['One nest is a trick!\nTap near the real one', 'One nest is a trick!\nArrow keys pick the real one'], { teach: true, misses: 2 }),
+    ['One nest is a trick! Tap\nor SLIDE to the real one', 'One nest is a trick!\nArrow keys pick the real one'], { teach: true, misses: 2 }),
   level(5, 0.88, [hop(200, 270), hop(360, 270), hop(540, 280, pick(180)), hop(360, 280), hop(180, 260, F), hop(360, 280, GOLD), hop(180, 280, fake(530)), hop(350, 280), hop(540, 280, GOLD),
     hop(350, 280, move(70, 1.3)), hop(540, 280, fake(170)), hop(350, 280), hop(190, 280, pick(530)), hop(350, 270)],
     'Snatch is quick!\nChoose and go', { chase: { speed: 146, push: 85, from: 2 } }),

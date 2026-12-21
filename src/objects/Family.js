@@ -5,7 +5,7 @@ import { WORLDS } from '../utils/Worlds.js';
 import { villainOf } from '../utils/Villains.js';
 import { scenery, label } from '../utils/Ui.js';
 import { view } from '../utils/Layout.js';
-import { chicksIn, chickTex, lostTex, parentTex, petals, isEnding, friendsFreed, friendTex } from '../utils/Story.js';
+import { chicksHome, chickTex, lostTex, parentTex, petals, isEnding, friendsFreed, friendTex, secondHalf, familyOf } from '../utils/Story.js';
 
 const GROWN = 104, CHICK = 96;
 const FLAP = 120; // ms a wing stays up, or down
@@ -36,7 +36,7 @@ export default class Family {
   // The parents wait on either side of their nest, looking out for the little one.
   seat(nest) {
     const s = this.scene, own = isEnding(s.level);
-    const key = own ? (s.textures.exists('parent_magic') ? 'parent_magic' : 'bird11') : parentTex(s, s.worldIdx);
+    const key = own ? (s.textures.exists('parent_magic') ? 'parent_magic' : 'bird11') : parentTex(s, s.worldIdx, secondHalf(s.level));
     const tall = own ? 150 : GROWN;
     this.parents = [-1, 1].map((side) => {
       const x = Phaser.Math.Clamp(nest.x + side * (nest.halfWidth + (own ? 26 : 10)), 46, GAME_W - 46);
@@ -101,13 +101,13 @@ export default class Family {
     if (friend) friend.dropEgg(); else passenger?.destroy();
     this.hearts(x, baseY - 110);
     s.tweens.add({ targets: s.egg, x: x - 36, duration: 320, ease: 'Sine.easeInOut' });
-    const little = this.pic(x + 44, baseY - 8, lostTex(s, s.worldIdx), 50, 6.2);
+    const little = this.pic(x + 44, baseY - 8, lostTex(s, s.worldIdx, secondHalf(level)), 50, 6.2);
     s.tweens.add({ targets: little, x: x + 36, y: baseY - 26, scale: little.scale * 1.4, duration: 320, ease: 'Back.easeOut' });
     s.time.delayedCall(330, () => {
       const crack = s.add.image(little.x, little.y, 'crack1').setDepth(6.3).setVisible(false).setScale(little.scale);
       this.open(little, crack, 1000, (cx, cy) => {
         little.destroy(); crack.destroy();
-        this.chick = this.popOut(cx, cy - 16, chickTex(s, s.worldIdx), CHICK);
+        this.chick = this.popOut(cx, cy - 16, chickTex(s, s.worldIdx, secondHalf(level)), CHICK);
         s.banner(330, 'WELCOME HOME!', '#c8f0a8', 76);
         this.hearts(x, baseY - 150, 7);
       });
@@ -253,11 +253,11 @@ export default class Family {
       return;
     }
     if (thief) {
-      s.passBy(nest, lostTex(s, s.worldIdx));
+      s.passBy(nest, lostTex(s, s.worldIdx, true));
       s.banner(330, thief.name + ' HAS THE OTHER EGG!', '#ffb95e', 56);
       return;
     }
-    this.think(nest.x < GAME_W / 2 ? nest.x + 150 : nest.x - 150, nest.baseY - 220, [[lostTex(s, s.worldIdx), 92]], 2200);
+    this.think(nest.x < GAME_W / 2 ? nest.x + 150 : nest.x - 150, nest.baseY - 220, [[lostTex(s, s.worldIdx, true), 92]], 2200);
     s.banner(330, 'ONE MORE EGG IS LOST', '#ffe08a', 54);
   }
 
@@ -283,7 +283,8 @@ export default class Family {
     s.tweens.killTweensOf(this.parents);
     this.parents.forEach((p, i) => {
       p.setDepth(33);
-      this.fly(p, s.world.id, 150);
+      const fam = familyOf(s.worldIdx, secondHalf(s.level));
+      this.fly(p, s.textures.exists('fly_' + fam) ? fam : s.world.id, 150);
       p.setFlipX(x + (i ? 210 : -210) < p.x);
       s.tweens.add({ targets: p, x: x + (i ? 210 : -210), y: y + 20, duration: 900, delay: i * 120, ease: 'Sine.easeInOut' });
     });
@@ -331,7 +332,7 @@ export default class Family {
       });
     });
     // everyone it helped comes to see
-    const guests = WORLDS.flatMap((w, i) => Array(chicksIn(i)).fill(chickTex(s, i)));
+    const guests = WORLDS.flatMap((w, i) => chicksHome(i).map((second) => chickTex(s, i, second)));
     guests.push('murk_small'); // and he who was only lonely
     guests.forEach((key, k) => {
       const row = k % 2, side = Math.floor(k / 2) % 2 ? 1 : -1, out = Math.floor(k / 4);

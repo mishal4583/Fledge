@@ -9,7 +9,7 @@ import { WORLDS, dailyStartWorld, bigEgg } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { LEVELS } from '../utils/Levels.js';
-import { chicksIn, chickTex, foundHome, petals } from '../utils/Story.js';
+import { chicksHome, chickTex, familyOf, foundHome, petals } from '../utils/Story.js';
 import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -27,9 +27,9 @@ export default class MenuScene extends ScreenScene {
     brand.add(label(this, mid, 238, 'every journey leads home', 30, '#fffdf2', { stroke: '#2f4a24', strokeThickness: 7 }));
 
     // everyone it has brought home gathers round
-    WORLDS.flatMap((w, i) => Array(chicksIn(i)).fill(i)).forEach((world, k) => {
-      const [x, y] = SEATS[k], c = this.add.image(x, y, chickTex(this, world)); // (have: redraw once it has loaded)
-      this.have('chick_' + WORLDS[world].id);
+    WORLDS.flatMap((w, i) => chicksHome(i).map((second) => [i, second])).forEach(([world, second], k) => {
+      const [x, y] = SEATS[k], c = this.add.image(x, y, chickTex(this, world, second)); // (have: redraw once it has loaded)
+      this.have('chick_' + familyOf(world, second));
       brand.add(c.setScale(66 / c.height));
       this.tweens.add({ targets: c, y: y - 12, duration: 380, delay: (k * 170) % 900, yoyo: true, repeat: -1, repeatDelay: 500 + (k % 4) * 260, ease: 'Quad.easeOut' });
     });
@@ -86,19 +86,20 @@ export default class MenuScene extends ScreenScene {
     const open = eggList().filter((e) => e.open).length;
     const nestsOpen = nestList().filter((e) => e.open).length - 1; // not counting the world's own
     const tile = (x, name, picture, fresh, onTap) => {
-      const t = this.press(hub, x, 1122, 196, 180, { kind: 'wood', onTap });
-      t.c.add([picture, label(this, 0, 56, name, 36, CREAM)]);
+      const t = this.press(hub, x, 1122, 160, 180, { kind: 'wood', onTap });
+      t.c.add([picture, label(this, 0, 56, name, 32, CREAM)]);
       if (fresh) {
-        const dot = this.add.container(78, -72, [this.add.circle(0, 0, 24, 0xe8492f).setStrokeStyle(4, 0xffffff), label(this, 0, 0, '!', 30, '#ffffff')]);
+        const dot = this.add.container(62, -72, [this.add.circle(0, 0, 24, 0xe8492f).setStrokeStyle(4, 0xffffff), label(this, 0, 0, '!', 30, '#ffffff')]);
         t.c.add(dot);
         this.tweens.add({ targets: dot, scale: 1.2, duration: 480, yoyo: true, repeat: -1 });
       }
     };
-    tile(140, 'BIRDS', this.add.image(0, -22, 'bird' + Math.min(1, BIRDS.length - 1)).setDisplaySize(104, 104), Save.birds > Save.seenBirds,
+    tile(102, 'BIRDS', this.add.image(0, -22, 'bird' + Math.min(1, BIRDS.length - 1)).setDisplaySize(100, 100), Save.birds > Save.seenBirds,
       () => this.go('Birds'));
-    tile(mid, 'EGGS', bigEgg(this, 0, -22, egg.tex, 92).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
+    tile(274, 'EGGS', bigEgg(this, 0, -22, egg.tex, 88).setTint(egg.tint), open > Save.seenEggs || nestsOpen > Save.seenNests,
       () => this.go('Eggs'));
-    tile(580, 'LEVELS', this.add.image(0, -22, icon(this, 'map')).setScale(1.05), false, () => this.go('Levels'));
+    tile(446, 'LEVELS', this.add.image(0, -22, icon(this, 'map')).setScale(1.0), false, () => this.go('Levels'));
+    tile(618, 'STORY', this.add.image(0, -22, icon(this, 'book')).setScale(1.0), false, () => this.go('Storybook'));
 
     // tapping the egg goes to the eggs too
     const zone = this.add.container(perch.x, 380);

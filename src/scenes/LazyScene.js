@@ -6,6 +6,7 @@ import { showsSides } from '../utils/Layout.js';
 import { WORLDS, dailyStartWorld } from '../utils/Worlds.js';
 import { villainOf } from '../utils/Villains.js';
 import { friendOf } from '../utils/Story.js';
+import { keysFor } from '../utils/Cutscenes.js';
 import { LEVELS, PER_WORLD } from '../utils/Levels.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 
@@ -18,10 +19,13 @@ export default class LazyScene extends Phaser.Scene {
   }
   preload() {
     // the world the player is in comes first, then the one after it and today's daily run
-    const at = Math.floor(Save.nextLevel(LEVELS.length) / PER_WORLD);
+    const next = Save.nextLevel(LEVELS.length), at = Math.floor(next / PER_WORLD);
+    const story = new Set(keysFor(next)); // the story scene waiting at the next level comes before all
     const rank = ({ key }) => {
+      if (story.has(key)) return -1;
       const k = [at, at + 1, dailyStartWorld(dayNumber())].findIndex((w) => WORLDS[w] && (key.startsWith(villainOf(w).id + '_') || (friendOf(w) && key.startsWith(friendOf(w).id + '_')) || new RegExp(`_${WORLDS[w].id}(_|[A-Z]|$)`).test(key) || (w === WORLDS.length - 1 && /hero|_magic/.test(key)))); // the egg's own family waits in the last one
-      return k < 0 ? 3 : k;
+      const scene = /^(cin_|act_|cry_)|_(carry|beaten)$/.test(key) ? 0.5 : 0; // the other story pictures after the game's own
+      return (k < 0 ? 3 : k) + scene;
     };
     this.batch = this.wanted().sort((a, b) => rank(a) - rank(b));
     this.batch.forEach((f) => {

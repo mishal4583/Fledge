@@ -4,7 +4,7 @@ import { WORLDS } from '../utils/Worlds.js';
 import { LEVELS, PER_WORLD } from '../utils/Levels.js';
 import { villainOf } from '../utils/Villains.js';
 import { Save } from '../utils/SaveStore.js';
-import { chickTex, foundHome, isEnding, isReunion, isStolen, lostTex } from '../utils/Story.js';
+import { chickTex, familyOf, foundHome, isEnding, isReunion, isStolen, lostTex } from '../utils/Story.js';
 import { label, panel, icon, tappable, CREAM, INK } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -55,7 +55,7 @@ export default class LevelsScene extends ScreenScene {
   // Beside each family's nest: the little egg still to be brought there (in the thief's cage, if he has it),
   // or the chick that came out of it, home and happy.
   families(parent, world) {
-    ['chick_', 'lost_'].forEach((k) => this.have(k + WORLDS[world].id)); // redrawn once they have loaded
+    ['chick_', 'lost_'].forEach((k) => [false, true].forEach((second) => this.have(k + familyOf(world, second)))); // redrawn once they have loaded
     const put = (x, y, key, tall) => {
       const p = this.add.image(x, y, key);
       parent.add(p.setScale(tall / p.height));
@@ -69,8 +69,8 @@ export default class LevelsScene extends ScreenScene {
         if (foundHome()) happy(put(at, y, this.have('hero_bird') ? 'hero_bird' : 'bird11', 112));
         return;
       }
-      if (Save.levelDone(index)) { happy(put(at, y, chickTex(this, world), 92)); return; }
-      const egg = put(at, y + 6, lostTex(this, world), 56).setAlpha(Save.levelOpen(index) ? 1 : 0.75);
+      if (Save.levelDone(index)) { happy(put(at, y, chickTex(this, world, k >= PER_WORLD / 2), 92)); return; }
+      const egg = put(at, y + 6, lostTex(this, world, k >= PER_WORLD / 2), 56).setAlpha(Save.levelOpen(index) ? 1 : 0.75);
       if (isStolen(LEVELS[index])) put(at, y - 4, villainOf(world).holder, 108).setAlpha(egg.alpha);
     });
   }

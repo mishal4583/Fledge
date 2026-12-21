@@ -132,6 +132,12 @@ export function icon(scene, name) {
       c.strokeStyle = '#ffffff'; c.lineWidth = 11; c.beginPath(); c.moveTo(29, 49); c.lineTo(43, 63); c.lineTo(68, 35); c.stroke();
     } else if (name === 'box') {
       fill('#fff8e4', () => { round(c, 14, 14, 68, 68, 14); });
+    } else if (name === 'book') { // an open storybook
+      fill('#f6e3b0', () => { c.moveTo(48, 26); c.quadraticCurveTo(30, 16, 8, 20); c.lineTo(8, 76); c.quadraticCurveTo(30, 72, 48, 82); c.quadraticCurveTo(66, 72, 88, 76); c.lineTo(88, 20); c.quadraticCurveTo(66, 16, 48, 26); });
+      c.beginPath(); c.moveTo(48, 26); c.lineTo(48, 82); c.stroke();
+      c.strokeStyle = '#b08a52'; c.lineWidth = 3;
+      [36, 48, 60].forEach((y) => { c.beginPath(); c.moveTo(16, y); c.quadraticCurveTo(30, y - 4, 40, y + 2); c.moveTo(56, y + 2); c.quadraticCurveTo(66, y - 4, 80, y); c.stroke(); });
+      c.fillStyle = '#e8492f'; c.beginPath(); c.moveTo(62, 18); c.lineTo(72, 18); c.lineTo(72, 40); c.lineTo(67, 35); c.lineTo(62, 40); c.closePath(); c.fill();
     } else if (name === 'flame') {
       fill('#ff8a1f', () => { c.moveTo(48, 8); c.quadraticCurveTo(84, 44, 74, 66); c.quadraticCurveTo(64, 92, 42, 88); c.quadraticCurveTo(16, 80, 22, 52); c.quadraticCurveTo(28, 36, 36, 34); c.quadraticCurveTo(36, 50, 44, 50); c.quadraticCurveTo(56, 36, 48, 8); });
       c.fillStyle = '#ffd83a'; c.beginPath(); c.ellipse(47, 70, 13, 17, 0, 0, Math.PI * 2); c.fill();

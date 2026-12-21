@@ -1,5 +1,5 @@
 // The story, told on the way and without words: the egg does not know where it comes from. In every world it
-// brings two stolen little eggs home, one to level 4 and one to level 8. The first it frees from the thief's cage
+// brings two stolen little eggs home, one to level 4 and one to level 8, each to its own family. The first it frees from the thief's cage
 // at the start of the world, and in some worlds a young bird is locked up in there too: that friend carries the
 // egg in its feet beside ours, and flies away free once it is home. The second the thief steals on the way, and
 // it has to be won back. They hatch among their family, the mark on its own shell lights up a little more, and
@@ -34,17 +34,22 @@ export const friendsFreed = () => WORLDS.map((w, i) => friendOf(i)).filter((f) =
 // a picture of the friend, or its bird in the collection until that has loaded
 export const friendTex = (scene, f, pose) => (scene.textures.exists(f.id + '_' + pose) ? f.id + '_' + pose : 'bird' + f.i);
 
-// how many of a world's two chicks are home
-export const chicksIn = (world) => [HALF - 1, PER_WORLD - 1].filter((k) => Save.levelDone(world * PER_WORLD + k)
-  && !(world === LAST_WORLD && k === PER_WORLD - 1)).length;
 // the worlds crossed light up the mark on the egg's shell, petal by petal
 export const petals = () => WORLDS.filter((w, i) => Save.levelDone(i * PER_WORLD + PER_WORLD - 1)).length;
 export const foundHome = () => Save.levelDone(WORLDS.length * PER_WORLD - 1);
 
-// the pictures of a world's family; a bird of the collection stands in until they have loaded
-export const chickTex = (scene, world) => pickTex(scene.textures, 'chick_' + WORLDS[world].id, 'chick_meadow');
-export const lostTex = (scene, world) => pickTex(scene.textures, 'lost_' + WORLDS[world].id, 'lost_meadow');
-export const parentTex = (scene, world) => pickTex(scene.textures, 'parent_' + WORLDS[world].id, 'bird5');
+// Each world has two families: the egg for level 4 is one's, the egg for level 8 the other's (pictures *_<world>_b),
+// so the same birds never get their egg back twice.
+export const secondHalf = (level) => !!level && level.step >= HALF;
+export const familyOf = (world, second) => WORLDS[world].id + (second && world !== LAST_WORLD ? '_b' : '');
+// the pictures of a family; the world's first family, then a bird of the collection, stand in until they have loaded
+const famTex = (scene, kind, world, second, last) => pickTex(scene.textures, kind + familyOf(world, second), pickTex(scene.textures, kind + WORLDS[world].id, last));
+export const chickTex = (scene, world, second = false) => famTex(scene, 'chick_', world, second, 'chick_meadow');
+export const lostTex = (scene, world, second = false) => famTex(scene, 'lost_', world, second, 'lost_meadow');
+export const parentTex = (scene, world, second = false) => famTex(scene, 'parent_', world, second, 'bird5');
+// the chicks of a world that are home: [first family?, second family?] -> a list of `second` flags
+export const chicksHome = (world) => [HALF - 1, PER_WORLD - 1].filter((k) => Save.levelDone(world * PER_WORLD + k)
+  && !(world === LAST_WORLD && k === PER_WORLD - 1)).map((k) => k >= HALF);
 
 // what the results card says about the way ahead, after winning level i
 export function ahead(i) {

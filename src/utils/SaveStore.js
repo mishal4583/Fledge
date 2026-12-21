@@ -18,6 +18,7 @@ const SAVE_DEBOUNCE_MS = 1500;
 const RETRY_DELAYS = [0, 2000, 5000, 10000, 20000, 30000];
 const DAY_MS = 86400000;
 
+const SCENE_MASK = (1 << 30) - 1;
 const clean = (n) => { n = Math.floor(Number(n)); return Number.isFinite(n) && n > 0 ? Math.min(n, Number.MAX_SAFE_INTEGER) : 0; };
 // Days since the epoch in UTC, so every player gets the same "today" (and the same daily course).
 export const dayNumber = (ms = Date.now()) => Math.floor(ms / DAY_MS);
@@ -65,6 +66,7 @@ export const parseSave = (raw) => {
     // Journey: one number per level, the feathers won there, and the failed tries at the level in hand
     journey: Array.isArray(obj.jm) ? obj.jm.slice(0, 256).map((n) => clean(n) & 7) : [],
     failLevel: clean(obj.jf && obj.jf[0]), fails: clean(obj.jf && obj.jf[1]),
+    scenes: Array.isArray(obj.sc) ? obj.sc.slice(0, 8).map((n) => clean(n) & SCENE_MASK) : [], // story scenes seen, 30 a number
   };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -86,6 +88,7 @@ export const Save = {
   goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
   journey: [],                    // per level, feathers won: 1 reached home, 2 the floating one, 4 perfects
   failLevel: 0, fails: 0,         // failed tries in a row at one level (the game eases off after a few)
+  scenes: [],                     // story scenes seen: bit n % 30 of number n / 30 (see Cutscenes.js)
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
   _touched: false,    // an extra (daily / streak / skin) changed before the load landed
@@ -192,6 +195,7 @@ export const Save = {
     st.worldNests.forEach((n, i) => { this.worldNests[i] = Math.max(this.worldNests[i] || 0, n); });
     this.goalsDone += st.goalsDone; // like nests: added to what was counted before the load
     st.journey.forEach((m, i) => { this.journey[i] = (this.journey[i] || 0) | m; });
+    st.scenes.forEach((m, i) => { this.scenes[i] = (this.scenes[i] || 0) | m; });
     if (st.fails && (!this.fails || (st.failLevel === this.failLevel && st.fails > this.fails))) {
       this.failLevel = st.failLevel; this.fails = st.fails;
     }
@@ -317,6 +321,14 @@ export const Save = {
     this._markExtra();
   },
 
+  sceneSeen(n) { return (((this.scenes[Math.floor(n / 30)] || 0) >> (n % 30)) & 1) === 1; },
+  seeScene(n) {
+    if (this.sceneSeen(n)) return;
+    const i = Math.floor(n / 30);
+    this.scenes[i] = (this.scenes[i] || 0) | (1 << (n % 30));
+    this._markExtra();
+  },
+
   markSeen(birds, eggs, nests) {
     const b = Math.max(this.seenBirds, birds || 0), e = Math.max(this.seenEggs, eggs || 0), n = Math.max(this.seenNests, nests || 0);
     if (b === this.seenBirds && e === this.seenEggs && n === this.seenNests) return;
@@ -368,6 +380,7 @@ export const Save = {
       gd: this.goalsDone, sb: this.streakBest,
       jm: Array.from(this.journey, (m) => m || 0),
       jf: [this.failLevel, this.fails],
+      sc: Array.from(this.scenes, (m) => m || 0),
     };
   },
 
