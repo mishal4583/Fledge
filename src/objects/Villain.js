@@ -133,6 +133,12 @@ export default class Villain {
   fall() {
     this.awake = false;
     const p = this.pic;
+    if (this.who.small) { // only lonely: he is small all of a sudden, and flutters off
+      p.setTexture(this.who.small).setOrigin(0.5).setScale(150 / p.height).setPosition(p.x, p.y + this.tall * 0.45).setAngle(0);
+      this.scene.tweens.add({ targets: p, scale: 96 / p.height, duration: 700, ease: 'Bounce.easeOut' });
+      this.scene.tweens.add({ targets: p, x: this.side > 0 ? 130 : 590, y: p.y - 900, delay: 500, duration: 2600, ease: 'Sine.easeInOut', onComplete: () => p.setVisible(false) });
+      return;
+    }
     this.pose('hit');
     if (this.seat) this.scene.tweens.add({ targets: this.seat, y: '+=1400', duration: 900, ease: 'Quad.easeIn', onComplete: () => this.seat.setVisible(false) });
     this.scene.tweens.add({ targets: p, y: p.y + 1100, x: p.x + this.side * 40, angle: this.side * 300, duration: 1300, ease: 'Quad.easeIn', onComplete: () => p.setVisible(false) });

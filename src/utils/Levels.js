@@ -8,7 +8,7 @@
 //   ice: a slippery nest, only its middle holds        crumble: gives way a few seconds after you land
 //   choice: x of a second nest, higher and smaller; landing there counts as one more perfect
 //   gust: a wind that comes and goes and is not allowed for by the aim: throw when it drops
-//   fade: a moon nest, which comes and goes; it holds only while you can see it
+//   fade: a moon nest (with a lantern flower in the Magic Forest), which comes and goes; it holds only while you can see it
 //   sweet: where the gold spot sits on the ring (0.4–0.78; from level 3 on it moves by itself if not given)
 //   hive: a beehive swinging across, at this speed      honey: sticky, the first release only pulls the egg free
 //   spring: a mushroom, which flings the egg on to the next nest by itself (so that one is far and plain)
@@ -16,9 +16,11 @@
 //   bubble: no nest but a bubble, which carries the egg up and sways at this speed; a tap drops it into the next nest
 //   swirl: a sand whirl: the gold spot drifts along the ring, at this speed      frost: frozen in, it takes two releases to break free
 //   fake: x of a second nest at the same height that is a trick and falls apart
+//   bolt: lightning strikes this nest every so many seconds, also while you sit in it
+//   portal: (with spring, and like it) a wreath: in at one, out of another above the next nest     snow: a snowball off a ledge, at this speed
 //   acorn: boss levels: a perfect here hits the thief     net, tongue, shot: boss levels: what he throws across, at this speed
 // And for a whole level: chase { speed, push, from, dash } (dash: he dawdles and races in turns), flood { speed, from, rider } (rising water; rider: the thief sits on it),
-// boss { hits, loop }, misses, teach (the hint stays for two throws). Who the thief is: utils/Villains.js.
+// boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws). Who the thief is: utils/Villains.js.
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
 //
 // Each world is a wave: 1 shows the new thing, 2–3 practise it, 4 mixes, 5 is a breather, 6–7 are the
@@ -71,6 +73,7 @@ const MEADOW = [
 ];
 
 const swirl = (speed) => ({ swirl: speed }), shot = (speed) => ({ shot: speed }), fake = (x) => ({ fake: x }), FROST = { frost: true };
+const bolt = (every) => ({ bolt: every }), snow = (speed) => ({ snow: speed }), PORTAL = { spring: true, portal: true };
 const RISING = (speed, from, rider = true) => ({ flood: { speed, from, rider } });
 const WATERFALL = [
   level(3, 1.08, [hop(200, 260), hop(460, 270, move(60, 1)), hop(220, 260), hop(420, 270, F), hop(170, 270, move(70, 1.1)), hop(430, 270, GOLD),
@@ -142,10 +145,10 @@ const ICE = [
   level(6, 1.28, [hop(220, 250, GOLD), hop(490, 260, SPRING), hop(230, 450), hop(470, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(520, 260, bubble(1.9)), hop(260, 290, GOLD),
     hop(480, 260, SPRING), hop(220, 450), hop(460, 250, GOLD), hop(240, 250, GOLD), hop(440, 250)],
     'A sheltered pond'),
-  level(5, 1.28, [hop(530, 290, wind(230)), hop(220, 290, owl(1.3)), hop(480, 280, FROST), hop(240, 290, wind(-250)), hop(490, 290, GOLD), hop(310, 260, F), hop(540, 290, move(80, 1.3)),
-    hop(250, 290, owl(1.4)), hop(480, 280, { ...GOLD, ...FROST }), hop(210, 290, wind(260)), hop(490, 290, owl(1.5)), hop(250, 280, FROST), hop(480, 290, wind(-260)), hop(260, 280)],
-    'The cold wind', { misses: 2 }),
-  level(5, 1.17, [hop(200, 270), hop(480, 280, FROST), hop(230, 280, GOLD), hop(490, 280, wind(190)), hop(310, 260, F), hop(530, 280, owl(1.3)), hop(260, 280, FROST), hop(480, 280, GOLD),
+  level(5, 1.32, [hop(530, 290, wind(230)), hop(220, 290, snow(1)), hop(480, 280, FROST), hop(240, 290, wind(-250)), hop(490, 290, GOLD), hop(310, 260, F), hop(540, 290, move(80, 1.3)),
+    hop(250, 290, owl(1.4)), hop(480, 280, { ...GOLD, ...FROST }), hop(210, 290, wind(260)), hop(490, 290, snow(1.1)), hop(250, 280, FROST), hop(480, 290, wind(-260)), hop(260, 280)],
+    'Snowballs! Wait until\none has rolled by', { teach: true, misses: 2 }),
+  level(5, 1.25, [hop(200, 270), hop(480, 280, FROST), hop(230, 280, GOLD), hop(490, 280, wind(190)), hop(310, 260, F), hop(530, 280, snow(1.1)), hop(260, 280, FROST), hop(480, 280, GOLD),
     hop(220, 280, move(60, 1.2)), hop(480, 280, wind(-210)), hop(230, 280, FROST), hop(490, 280, GOLD), hop(250, 280), hop(480, 280, wind(220)), hop(260, 270)],
     'The glacier: do not\nstop to rest', { misses: 2, chase: { speed: 136, push: 75, from: 1 } }),
   level(6, 1.28, [hop(200, 260, ACORN), hop(480, 270, shot(1)), hop(250, 270, { ...ACORN, ...shot(1) }), hop(430, 260, F), hop(200, 270, FROST), hop(470, 270, ACORN), hop(230, 270, shot(1.1)),
@@ -208,43 +211,57 @@ const AUTUMN = [
 ];
 
 const STORM = [
-  level(1, 1.1, [hop(200, 250), hop(500, 260, gust(390)), hop(330, 260, F), hop(540, 260), hop(300, 260, gust(-400))],
-    'Gusts! Throw when\nthe wind drops'),
-  level(2, 1.05, [hop(520, 270, gust(-400)), hop(240, 270), hop(450, 270, F), hop(200, 280, gust(400)), hop(500, 270, GOLD), hop(300, 270, gust(-400))]),
-  level(2, 1, [hop(190, 280, gust(400)), hop(480, 280, gust(-410)), hop(240, 290), hop(450, 290, F), hop(180, 290, gust(410)), hop(500, 290, gust(-410)), hop(330, 280)],
-    'Squalls'),
-  level(3, 0.95, [hop(540, 300, move(80, 1.2)), hop(230, 300, gust(410)), hop(470, 290), hop(270, 300, F), hop(500, 300, { ...gust(-410), ...move(80, 1.1) }), hop(260, 300, GOLD), hop(440, 290, gust(400))],
-    'Wind and water'),
-  level(3, 1.2, [hop(210, 250, GOLD), hop(500, 250, gust(380)), hop(320, 250, { ...GOLD, ...F }), hop(520, 250), hop(250, 250, GOLD), hop(440, 250)],
+  level(4, 1.05, [hop(200, 260), hop(480, 260, gust(390)), hop(250, 270), hop(500, 270, gust(-400)), hop(310, 260, F), hop(540, 270), hop(260, 270, gust(400)), hop(490, 270, GOLD),
+    hop(230, 270), hop(480, 280, gust(-410)), hop(290, 270), hop(480, 280, gust(410)), hop(230, 270)],
+    'Gusts! Throw when\nthe wind drops', { misses: 2 }),
+  level(4, 0.94, [hop(200, 260), hop(480, 270, bolt(4.6)), hop(240, 270), hop(500, 280, bolt(4.4)), hop(250, 280, GOLD), hop(430, 260, F), hop(200, 280, bolt(4.2)), hop(480, 280),
+    hop(230, 280, bolt(4)), hop(490, 280, { ...GOLD, ...bolt(4) }), hop(250, 280), hop(470, 280, bolt(3.8)), hop(230, 280, bolt(3.8)), hop(450, 270)],
+    'Lightning! When the\ncloud glows, be gone', { teach: true, misses: 2 }),
+  level(4, 0.87, [hop(200, 260), hop(470, 270), hop(230, 280, move(70, 1.3)), hop(490, 280, GOLD), hop(310, 260, F), hop(530, 280, bolt(4.2)), hop(250, 280), hop(480, 280, owl(1.5)),
+    hop(220, 280, GOLD), hop(490, 280, bolt(4)), hop(240, 280, move(80, 1.4)), hop(480, 280), hop(220, 280, owl(1.6)), hop(470, 270)],
+    'Rumble is close.\nKeep moving!', { misses: 2, chase: { speed: 136, push: 80, from: 2 } }),
+  level(5, 0.97, [hop(530, 290, gust(400)), hop(230, 290, bolt(4)), hop(480, 290, move(90, 1.4)), hop(220, 290, gust(-410)), hop(490, 280, GOLD), hop(290, 260, F), hop(530, 290, owl(1.7)),
+    hop(250, 290, bolt(3.8)), hop(490, 290, { ...GOLD, ...bolt(3.8) }), hop(220, 290), hop(480, 290, gust(420)), hop(290, 290), hop(490, 290, bolt(3.8)), hop(260, 270)],
+    'Wind and lightning', { misses: 2 }),
+  level(6, 1.16, [hop(210, 250, GOLD), hop(490, 260, SPRING), hop(230, 450), hop(470, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(520, 260, bubble(1.9)), hop(260, 290, GOLD),
+    hop(480, 250, gust(390)), hop(220, 260, SPRING), hop(480, 450), hop(250, 250, GOLD), hop(450, 250)],
     'The eye of the storm'),
-  level(2, 0.9, [hop(550, 320, gust(-410)), hop(190, 320, move(90, 1.5)), hop(470, 320, CRUMBLE), hop(220, 330), hop(440, 320, gust(420)), hop(200, 320), hop(600, 320, F), hop(280, 310, gust(-420))],
-    'Thunder'),
-  level(3, 0.85, [hop(170, 330, gust(410)), hop(500, 340, owl(1.6)), hop(240, 340, move(100, 1.6)), hop(470, 340, gust(-430)), hop(200, 340), hop(380, 350, F),
-    hop(180, 340, { ...gust(430), ...GOLD }), hop(520, 340, CRUMBLE), hop(260, 340), hop(430, 330, gust(-420))],
-    'The downpour'),
-  level(3, 1, [hop(200, 270, owl(1.5)), hop(500, 280, gust(-400)), hop(250, 280), hop(470, 290, owl(1.6)), hop(220, 290), hop(430, 290, F),
-    hop(200, 290, gust(410)), hop(500, 300, { ...owl(1.7), ...GOLD }), hop(300, 300, move(90, 1.4)), hop(520, 300, gust(-410)), hop(340, 290)],
-    'Flock level: clouds and gusts!'),
+  level(5, 0.93, [hop(540, 300, bolt(4)), hop(220, 300, move(90, 1.5)), hop(490, 300, gust(-420)), hop(230, 300, bolt(3.8)), hop(480, 300, GOLD), hop(290, 260, F), hop(530, 300, hive(2.3)), hop(240, 300, bolt(3.7)),
+    hop(490, 300, move(100, 1.6)), hop(220, 300, { ...gust(430), ...GOLD }), hop(480, 300, CRUMBLE), hop(230, 300, bolt(3.7)), hop(490, 300), hop(240, 300, owl(1.8)), hop(430, 280)],
+    'Thunder', { misses: 2 }),
+  level(5, 0.97, [hop(200, 270), hop(480, 280, bolt(4)), hop(230, 280, GOLD), hop(490, 290, owl(1.7)), hop(290, 260, F), hop(530, 290, bolt(3.9)), hop(250, 290), hop(480, 290, HONEY), hop(220, 290, move(80, 1.4)),
+    hop(490, 290, GOLD), hop(230, 290, owl(1.8)), hop(480, 290, bolt(3.8)), hop(220, 290, SPRING), hop(480, 470), hop(290, 290), hop(480, 280)],
+    'The downpour:\nhe is right behind you', { misses: 2, chase: { speed: 150, push: 78, from: 1 } }),
+  level(6, 1.08, [hop(200, 260, ACORN), hop(470, 270, shot(1)), hop(250, 270, { ...ACORN, ...shot(1) }), hop(430, 260, F), hop(200, 270, bolt(4.2)), hop(460, 270, ACORN), hop(230, 270, shot(1.1)),
+    hop(470, 270, { ...ACORN, ...shot(1.1) }), hop(260, 270, bolt(4)), hop(460, 270, ACORN), hop(220, 270, shot(1.2)), hop(460, 270, { ...ACORN, ...shot(1.2) }), hop(250, 270), hop(460, 270, ACORN), hop(260, 260)],
+    'Two bolts, one after\nthe other. Hit Rumble!', { teach: true, misses: 3, boss: { hits: 5, loop: 4 } }),
 ];
 
 const NIGHT = [
-  level(1, 1.15, [hop(200, 250), hop(500, 260, FADE), hop(330, 260, F), hop(540, 260), hop(300, 260, FADE), hop(500, 260, FADE)],
-    'Moon nests fade.\nThrow as one appears!'),
-  level(2, 1.05, [hop(520, 270, FADE), hop(230, 270, FADE), hop(440, 270, F), hop(200, 280), hop(500, 270, { ...FADE, ...GOLD }), hop(300, 270, FADE), hop(480, 270)]),
-  level(2, 1, [hop(190, 280, move(80, 1.2)), hop(480, 290, FADE), hop(250, 290), hop(450, 290, F), hop(180, 290, FADE), hop(500, 290, move(90, 1.3)), hop(300, 280, FADE)],
-    'Fireflies'),
-  level(3, 0.95, [hop(540, 290, pick(170)), hop(350, 300, FADE), hop(180, 300, pick(520)), hop(340, 300), hop(520, 300, F), hop(230, 300, FADE), hop(470, 300, CRUMBLE), hop(280, 290)],
-    'Choose by moonlight'),
-  level(3, 1.2, [hop(210, 250, GOLD), hop(500, 250, FADE), hop(320, 250, { ...GOLD, ...F }), hop(520, 250, pick(150)), hop(340, 250, GOLD), hop(180, 250)],
-    'A still night'),
-  level(2, 0.95, [hop(540, 310, { ice: true }), hop(210, 310, gust(400)), hop(480, 320, FADE), hop(220, 320, { ice: true, ...wind(200) }), hop(440, 320), hop(260, 310, F), hop(500, 310, gust(-410)), hop(300, 310, FADE), hop(520, 300, { ice: true })],
-    'Frost under the stars'),
-  level(3, 0.85, [hop(170, 330, FADE), hop(500, 340, CRUMBLE), hop(240, 340, move(100, 1.7)), hop(460, 340, owl(1.8)), hop(200, 340), hop(380, 350, F),
-    hop(180, 340, { ...FADE, ...GOLD }), hop(520, 340, gust(-420)), hop(260, 340, CRUMBLE), hop(470, 340, move(90, 1.7)), hop(300, 320, FADE)],
-    'The longest night'),
-  level(4, 1, [hop(200, 270, owl(1.6)), hop(500, 280, FADE), hop(250, 280, { ice: true }), hop(470, 290, move(90, 1.3)), hop(220, 290, gust(410)), hop(440, 280, F),
-    hop(300, 300), hop(540, 300, pick(140)), hop(340, 300, CRUMBLE), hop(540, 300), hop(280, 300, owl(1.8)), hop(500, 300, { ...FADE, ...GOLD }), hop(300, 290)],
-    'The last flight home'),
+  level(4, 0.92, [hop(200, 260), hop(480, 260, FADE), hop(250, 270), hop(500, 270, FADE), hop(310, 260, F), hop(530, 270, FADE), hop(330, 270, GOLD), hop(490, 270, FADE),
+    hop(230, 270, move(70, 1.2)), hop(480, 280, FADE), hop(240, 270, FADE), hop(460, 270)],
+    'Lantern flowers! A nest is\nthere while its light is on', { misses: 1, dark: 0.35 }),
+  level(4, 0.9, [hop(200, 260, PORTAL), hop(480, 440), hop(250, 270, GOLD), hop(490, 270, FADE), hop(310, 260, F), hop(530, 280, PORTAL), hop(240, 460), hop(480, 280, owl(1.6)),
+    hop(220, 280, { ...GOLD, ...FADE }), hop(490, 280, PORTAL), hop(230, 470), hop(430, 280), hop(220, 280, move(70, 1.4)), hop(450, 270)],
+    'Into the wreath, and out\nof another one!', { teach: true, misses: 1, dark: 0.35 }),
+  level(4, 0.95, [hop(200, 260), hop(470, 270), hop(230, 280, GOLD), hop(490, 280, PORTAL), hop(240, 450), hop(430, 260, F), hop(230, 280), hop(480, 280, owl(1.6)), hop(220, 280, GOLD),
+    hop(490, 280, move(80, 1.4)), hop(240, 280, PORTAL), hop(490, 460), hop(230, 280, CRUMBLE), hop(470, 270)],
+    'Murk brings the dark.\nStay ahead of him!', { teach: true, misses: 1, dark: 0.62, chase: { speed: 138, push: 80, from: 2 } }),
+  level(5, 0.8, [hop(540, 280, fake(180)), hop(350, 290, FADE), hop(180, 280, pick(520)), hop(350, 290, owl(1.7)), hop(180, 260, F), hop(360, 290, GOLD), hop(540, 290, FADE), hop(350, 290, move(80, 1.4)),
+    hop(180, 290, fake(530)), hop(350, 290, { ...GOLD, ...FADE }), hop(540, 290, PORTAL), hop(280, 450), hop(460, 290, FADE), hop(250, 270)],
+    'Choose by lantern light', { misses: 1, dark: 0.5 }),
+  level(7, 1.16, [hop(210, 250, GOLD), hop(490, 260, PORTAL), hop(240, 440), hop(470, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(510, 260, GOLD), hop(230, 260, PORTAL), hop(480, 450),
+    hop(250, 260, FADE), hop(480, 250, GOLD), hop(260, 250, GOLD), hop(450, 250)],
+    'The glowing glade'),
+  level(5, 1.01, [hop(540, 300, owl(1.7)), hop(220, 300, FADE), hop(490, 300, { ice: true }), hop(230, 300, gust(410)), hop(480, 290, GOLD), hop(290, 260, F), hop(530, 300, HONEY), hop(240, 300, owl(1.8)),
+    hop(490, 300, move(90, 1.5)), hop(220, 300, { ...FADE, ...GOLD }), hop(480, 300, CRUMBLE), hop(230, 300, bolt(3.9)), hop(490, 300, FROST), hop(240, 300, hive(2.4)), hop(480, 300, FADE), hop(260, 280)],
+    'Everything you have learned', { misses: 2, dark: 0.4 }),
+  level(6, 0.93, [hop(200, 270), hop(480, 280, owl(1.7)), hop(230, 280, GOLD), hop(490, 290, PORTAL), hop(250, 460), hop(430, 260, F), hop(230, 290), hop(480, 290, bolt(4)), hop(230, 290, GOLD),
+    hop(490, 290, owl(1.8)), hop(240, 290, HONEY), hop(480, 290, move(80, 1.5)), hop(220, 290, PORTAL), hop(480, 470), hop(240, 290, GOLD), hop(490, 290, CRUMBLE), hop(260, 280)],
+    'The longest night', { misses: 2, dark: 0.7, chase: { speed: 150, push: 76, from: 1 } }),
+  level(6, 1.04, [hop(200, 260, ACORN), hop(470, 270, shot(1)), hop(250, 270, { ...ACORN, ...shot(1) }), hop(430, 260, F), hop(200, 270, FADE), hop(460, 270, ACORN), hop(230, 270, shot(1.1)),
+    hop(470, 270, { ...ACORN, ...shot(1.1) }), hop(250, 270, FADE), hop(460, 270, ACORN), hop(220, 270, shot(1.15)), hop(460, 270, { ...ACORN, ...shot(1.15) }), hop(230, 270, GOLD), hop(460, 270, ACORN), hop(260, 260)],
+    'Murk hides the light.\nEvery hit brings it back!', { teach: true, misses: 3, dark: 0.72, boss: { hits: 6, loop: 4 } }),
 ];
 
 // every nest of the Ice Land is slippery, except the wicker ones under a feather (and mushrooms and bubbles)
@@ -289,9 +306,9 @@ const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min
 
 // A missed feather hangs once more (in a boss level, once a round) over the next nest with room for it, a quiet one if there is any.
 // This is that nest as it is then: wide, not slippery, and with the feather's place in `spot`. Or null.
-const BUSY = ['move', 'creature', 'gust', 'fade', 'hive', 'net', 'tongue', 'shot', 'swirl', 'fake', 'acorn', 'spring', 'bubble', 'choice'], LIVELY = ['home', 'honey', 'frost', 'crumble', 'gold'];
+const BUSY = ['move', 'creature', 'gust', 'fade', 'hive', 'snow', 'net', 'tongue', 'shot', 'swirl', 'fake', 'acorn', 'spring', 'bubble', 'choice'], LIVELY = ['home', 'honey', 'frost', 'bolt', 'crumble', 'gold'];
 export function secondChance(prev, n, quiet) {
-  if (BUSY.some((k) => n[k]) || (quiet && LIVELY.some((k) => n[k])) || ['move', 'choice', 'fake', 'crumble', 'spring', 'bubble'].some((k) => prev[k])) return null;
+  if (BUSY.some((k) => n[k]) || (quiet && LIVELY.some((k) => n[k])) || ['move', 'choice', 'fake', 'crumble', 'bolt', 'spring', 'bubble'].some((k) => prev[k])) return null;
   const to = { ...n, scale: Math.max(n.scale, FEATHER_SCALE), ice: false, plain: n.plain || n.ice };
   const spot = featherSpot(prev, to, n.wind || 0);
   return spot && { ...to, sweet: onRing(n.sweet, spot), spot: { ...spot, rise: spot.y - prev.y } };

@@ -13,7 +13,7 @@ const LAST_WORLD = WORLDS.length - 1;
 export const isReunion = (step) => step === HALF - 1 || step === PER_WORLD - 1;
 export const isEnding = (level) => level.world === LAST_WORLD && level.step === PER_WORLD - 1;
 // The world's thief takes the second egg, so it has to be won back first. And the last levels of all are the egg's own.
-export const isStolen = (level) => level.step >= HALF && !!LEVELS[level.world * PER_WORLD + PER_WORLD - 1].boss;
+export const isStolen = (level) => level.world !== LAST_WORLD && level.step >= HALF && !!LEVELS[level.world * PER_WORLD + PER_WORLD - 1].boss;
 export const carries = (level) => !isStolen(level) && !(level.world === LAST_WORLD && level.step >= HALF);
 // a new little egg is met here
 export const meets = (level) => level.step % HALF === 0 && !(level.world === LAST_WORLD && level.step === HALF);

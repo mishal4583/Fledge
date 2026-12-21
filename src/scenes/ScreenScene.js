@@ -23,6 +23,7 @@ export default class ScreenScene extends Phaser.Scene {
     this.items = [];
     this.groups = [];
     this.awaited = [];
+    this.stale = false; // its words have changed: draw it again
     this.modal = null;
     this.leaving = false;
     this.art = null;
@@ -104,7 +105,8 @@ export default class ScreenScene extends Phaser.Scene {
 
   update() {
     this.backdrop.sync();
-    if (!this.modal && this.awaited.some((k) => this.textures.exists(k))) this.redraw();
+    // (not under a finger: the button being pressed would be gone before it is let go)
+    if (!this.modal && !this.input.manager.pointers.some((p) => p.isDown) && (this.stale || this.awaited.some((k) => this.textures.exists(k)))) this.redraw();
   }
 
   // A screen is left only once: a key and a tap in the same instant must not start two things.

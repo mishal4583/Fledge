@@ -60,10 +60,16 @@ The egg does not know where it comes from. In every world it carries two lost li
 - **Grumble** (Ice Land, a small yeti). *Climb* (27, 31). *Boss* (32): two snowballs roll down from his side to the other.
 - **Sizzle** (Volcano, a salamander). *Ride* on the rising lava (35, 39). *Boss* (40): fireballs in a high arc, over slowly rising lava.
 - **Snatch** (Autumn, a magpie). *Climb* (43, 47). *Boss* (48): a chestnut flies out over the top and comes back low.
+- **Rumble** (Storm, a thunder ram on a cloud). *Climb* (51, 55). *Boss* (56): two clouds gather over the way and each drops a bolt, one after the other.
+- **Murk** (Magic Forest, a shadow moth). He takes no egg: he steals the light. *Climb* (59, 63). *Boss* (64): slow puffs of shadow drift across; the level starts dark and every hit brings light back. Beaten, he shrinks to a small moth, and is at the party at the end.
 - What they throw is in `SHOTS` (`objects/Threat.js`): each is held up and shaken first, then crosses the middle of the throw. A throw only happens in a boss level.
 - **Sand whirl** (`swirl`, from level 18): the gold spot drifts 0.12 of the ring either way, also while you hold.
 - **Frozen nest** (`frost`, from level 28): two releases break the ice, the third throws.
 - **Fake nest** (`fake`, from level 42): a second nest that hangs crooked, with buttons and a blue feather in it. It falls apart when the egg lands (a miss) and is not there for the next try. Without a choice the egg aims at the real one.
+- **Thundercloud** (`bolt`, from level 50): hangs over a nest and glows for 1.1 s before it strikes. An egg still in that nest loses a miss; it waits longer after a strike.
+- **Dark** (`dark`, Magic Forest): the picture is dimmed away from the egg. **Lantern flowers** beside fading nests are open exactly while the nest is there.
+- **Wreaths** (`portal`, from level 58): the egg flies in and drops out of another wreath above the next nest; they work like a mushroom, nothing to time.
+- **Snowballs** (levels 30, 31) roll off a snowy ledge through the throw. The springs of the Volcano are steam vents.
 - **Meadow's obstacles:** a beehive swinging through the throw; mushrooms that fling the egg on to the next nest; honey nests, where the first release only pulls the egg free.
 - **Fairness rules** (held by the checker): never two things to wait for at once; no waiting or feather while the nest under you crumbles; a feather hop is plain and still; a choice hop offers two plain nests.
 - **Feathers open** some eggs and nests, as a second way to earn them: strawberry 12, watermelon 36, teacup 72, flower crown 108, clockwork 150.
@@ -85,7 +91,7 @@ A run is a chain of stages of 6 landed nests, and each stage is a world with its
 
 The first throw in each new world is an easy one: wide, still, no wind, creature or cracks. The stage's new thing comes on the throw after it.
 
-Creatures behave in three ways (`objects/Threat.js`): **flies across** (owl, vulture, crow, storm cloud, bat), **leaps from below** with a warning glow (fish, fire sprite), **drops from above** after shaking (icicle; only the falling one hurts). A hit drops the egg back to its own nest. Before nest 12 the creature only passes by in the background.
+Creatures behave in three ways (`objects/Threat.js`): **flies across** (owl, vulture, crow, storm cloud, bat; with a `_flap` picture beside it, it swaps the two wing poses), **leaps from below** with a warning glow (fish, fire sprite), **drops from above** after shaking (icicle; only the falling one hurts). A hit drops the egg back to its own nest. Before nest 12 the creature only passes by in the background.
 
 ## Eggs
 Entering a world flips the egg into that world's shell and unlocks it. The Eggs screen picks: Auto (follows the world), the cream egg in any colour earned, any unlocked world egg or patterned egg; its NESTS tab picks the nest design. The golden egg has a gold glow. The Map screen shows the worlds reached; the results say how far the next one was.

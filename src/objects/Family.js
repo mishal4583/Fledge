@@ -8,6 +8,7 @@ import { view } from '../utils/Layout.js';
 import { chicksIn, chickTex, lostTex, parentTex, petals, isEnding } from '../utils/Story.js';
 
 const GROWN = 104, CHICK = 96;
+const FLAP = 120; // ms a wing stays up, or down
 
 export default class Family {
   constructor(scene) { this.scene = scene; this.parents = []; }
@@ -16,6 +17,20 @@ export default class Family {
   pic(x, y, key, tall, depth) {
     const p = this.scene.add.image(x, y, key).setDepth(depth);
     return p.setScale(tall / p.height);
+  }
+
+  // A bird takes off: its picture with the wings up, and the one with the wings down in turn (or squashed, while there is none).
+  fly(p, who, tall) {
+    const s = this.scene, tex = s.textures, up = 'fly_' + who, down = up + '_down';
+    if (!tex.exists(up)) return;
+    s.tweens.killTweensOf(p);
+    p.y -= p.displayHeight * p.originY - p.displayHeight / 2;
+    p.setTexture(up).setOrigin(0.5).setAngle(0);
+    const size = tall / p.height;
+    p.setScale(size);
+    if (!tex.exists(down)) { s.tweens.add({ targets: p, scaleY: size * 0.8, duration: FLAP, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); return; }
+    let high = true;
+    const beat = s.time.addEvent({ delay: FLAP, loop: true, callback: () => { if (p.active) p.setTexture((high = !high) ? up : down); else beat.remove(); } });
   }
 
   // The parents wait on either side of their nest, looking out for the little one.
@@ -108,6 +123,11 @@ export default class Family {
   // One is home, and one is still missing: the thief has it, or it is out there somewhere.
   otherOne(nest) {
     const s = this.scene, thief = s.bossAhead && villainOf(s.worldIdx);
+    if (thief?.small) { // nobody's egg this time: it is the light he wants
+      s.passBy(nest);
+      s.banner(330, thief.name + ' STEALS THE LIGHT!', '#d8c8ff', 56);
+      return;
+    }
     if (thief) {
       s.passBy(nest, lostTex(s, s.worldIdx));
       s.banner(330, thief.name + ' HAS THE OTHER EGG!', '#ffb95e', 56);
@@ -139,7 +159,9 @@ export default class Family {
     s.tweens.killTweensOf(this.parents);
     this.parents.forEach((p, i) => {
       p.setDepth(33);
-      s.tweens.add({ targets: p, x: x + (i ? 150 : -150), y: y + 90, duration: 900, delay: i * 120, ease: 'Sine.easeInOut' });
+      this.fly(p, s.world.id, 150);
+      p.setFlipX(x + (i ? 210 : -210) < p.x);
+      s.tweens.add({ targets: p, x: x + (i ? 210 : -210), y: y + 20, duration: 900, delay: i * 120, ease: 'Sine.easeInOut' });
     });
     for (let i = 1; i <= 9; i++) {
       const u = i / 10, d = s.add.image(nest.x + (x - nest.x) * u + Math.sin(u * 6) * 26, nest.baseY - 60 + (y + 120 - nest.baseY + 60) * u, 'dot').setDepth(29).setTint(0xffe08a).setScale(0);
@@ -180,20 +202,42 @@ export default class Family {
         s.cameras.main.flash(260, 255, 246, 220);
         s.tweens.killTweensOf(this.parents);
         this.parents.forEach((p, i) => s.tweens.add({ targets: p, x: p.x + (i ? 34 : -34), y: baseY + 14, duration: 300, ease: 'Sine.easeOut' })); // room to come out
-        this.popOut(x, baseY - 70, s.textures.exists('hero_bird') ? 'hero_bird' : 'bird11', 170);
+        this.hero = this.popOut(x, baseY - 70, s.textures.exists('hero_bird') ? 'hero_bird' : 'bird11', 170);
         this.hearts(x, baseY - 190, 9);
       });
     });
     // everyone it helped comes to see
-    const guests = WORLDS.flatMap((w, i) => Array(chicksIn(i)).fill(i));
-    guests.forEach((world, k) => {
+    const guests = WORLDS.flatMap((w, i) => Array(chicksIn(i)).fill(chickTex(s, i)));
+    guests.push('murk_small'); // and he who was only lonely
+    guests.forEach((key, k) => {
       const row = k % 2, side = Math.floor(k / 2) % 2 ? 1 : -1, out = Math.floor(k / 4);
       const gx = GAME_W / 2 + side * (110 + out * 72 + row * 30), gy = baseY + 210 + row * 92 + (out % 2) * 26;
-      const c = this.pic(side < 0 ? -view.ox - 80 : GAME_W + view.ox + 80, gy - 160, chickTex(s, world), 70, 30);
+      const c = this.pic(side < 0 ? -view.ox - 80 : GAME_W + view.ox + 80, gy - 160, key, 70, 30);
       s.tweens.add({ targets: c, x: gx, y: gy, delay: 4700 + k * 90, duration: 900, ease: 'Sine.easeOut',
         onComplete: () => s.tweens.add({ targets: c, y: gy - 16, duration: 300, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }) });
     });
     s.time.delayedCall(6700, () => { s.banner(330, 'EVERY JOURNEY LEADS HOME', '#ffe08a', 60); s.audio.milestone(5); });
-    return 9200;
+    s.time.delayedCall(7000, () => this.firstFlight(x, baseY));
+    return 11200;
+  }
+
+  // Its very first flight: round and round over the nest, and its parents with it.
+  firstFlight(x, y) {
+    const s = this.scene, mid = GAME_W / 2, birds = [[this.hero, 'hero', 200], ...this.parents.map((p) => [p, 'magic', 210])].filter(([p]) => p);
+    if (!s.textures.exists('fly_hero')) return;
+    s.audio.whoosh();
+    birds.forEach(([p, who, tall], i) => {
+      this.fly(p, who, tall);
+      p.setDepth(31 - i * 0.1);
+      const go = { a: 0, k: 0 }, x0 = p.x, y0 = p.y;
+      s.tweens.add({ targets: go, k: 1, duration: 1100, delay: i * 260, ease: 'Sine.easeInOut' }); // from where it sat into the round
+      s.tweens.add({
+        targets: go, a: Math.PI * 2, duration: 3400, delay: i * 260, repeat: -1,
+        onUpdate: () => {
+          const ox = mid + Math.sin(go.a) * 240, oy = y - 330 - Math.sin(go.a * 2) * 90;
+          p.setPosition(x0 + (ox - x0) * go.k, y0 + (oy - y0) * go.k).setFlipX(Math.cos(go.a) < 0);
+        },
+      });
+    });
   }
 }

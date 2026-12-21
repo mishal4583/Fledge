@@ -112,7 +112,7 @@ export default class MenuScene extends ScreenScene {
   back() {} // nothing behind home
 
   rewrite() {
-    if (this._words !== undefined && this._words !== words('a', 'b')) this.redraw();
+    if (this._words !== undefined && this._words !== words('a', 'b')) this.stale = true;
     this._words = words('a', 'b');
   }
 }

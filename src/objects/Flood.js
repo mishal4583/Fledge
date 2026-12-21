@@ -8,7 +8,7 @@ const REACH = 26;        // this close below the nest = it has the egg
 const NEAR = 190;        // the egg gets scared
 const HURRY = 620;       // how fast it closes up after a throw
 const DEEP = 320;        // how much of it is the picture; below that it is one flat colour
-const LOOKS = { flood: { deep: 0x006b76, spray: 0xe8fbff }, lava: { deep: 0x941c05, spray: 0xffd27a } };
+const LOOKS = { flood: { deep: 0x006b76, spray: 0xe8fbff }, lava: { deep: 0x8f1c13, spray: 0xffd27a } };
 
 export default class Flood {
   constructor(scene, { speed, ease = 1, key = 'flood' }) {

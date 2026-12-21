@@ -88,6 +88,7 @@ export default class LevelResults {
     const thief = villainOf(LEVELS[i].world).name;
     const name = 'LEVEL ' + (i + 1);
     this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? (LEVELS[i].world === 4 ? 'THE LAVA GOT IT!' : 'THE WATER GOT IT!') : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    if (!won && r.cause === 'bolt') this.title.setText('STRUCK BY LIGHTNING!');
     if (this.title.width > 540) this.title.setScale(540 / this.title.width);
 
     const mask = won ? Save.feathers(i) : 0; // feathers are kept, so one won on an earlier try counts here too

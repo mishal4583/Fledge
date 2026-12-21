@@ -2,11 +2,14 @@ import Bubble from './Bubble.js';
 
 // Nests have personalities: normal, flower (petals + pollen), bee (orbiting bees),
 // frozen (frost tint + slippery wiggle). Textures are 176x136, rim at y=48 → sprites at y+20.
+const WARNING = 1.1; // seconds a cloud glows before its lightning
+
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, frost = false, fake = false, bubble = 0 } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, frost = false, fake = false, bubble = 0, portal = false, vent = false, lantern = false, bolt = 0 } = {}) {
     this.scene = scene;
     this.plain = plain; // the shared wicker nest even where the world has its own
     this.spring = spring; // a mushroom instead of a nest
+    this.vent = vent;     // or the Volcano's steam vent
     this.sticky = frost ? 2 : honey ? 1 : 0; // pulls it takes to get out of the honey, or of the ice
     this.frost = frost;
     this.fake = fake;     // a trick: it falls apart when the egg lands in it
@@ -45,8 +48,21 @@ export default class Nest {
       this.bubble = new Bubble(scene, this, bubble);
       this.back.setVisible(false); this.front.setVisible(false);
     }
+    if (portal) { // a wreath to fly into; it lets the egg out again above the next nest
+      this.portal = scene.add.image(x, y - 14, 'portal').setDepth(5).setScale((206 * scale) / 256);
+      this.back.setVisible(false); this.front.setVisible(false);
+    }
+    if (lantern) { // a flower beside a moon nest, open and lit while the nest is there
+      this.lantern = scene.add.image(x + (x < 360 ? -96 : 96) * scale, y + 46, 'lantern_flower').setOrigin(0.5, 1).setDepth(8).setScale((132 / 160) * scale).setFlipX(x >= 360);
+      this.extras.push(this.lantern);
+    }
+    if (bolt) { // lightning strikes here every so many seconds
+      this.storm = { every: bolt, at: 0, cloud: scene.add.image(x, y - 176, 'cloud_mark').setDepth(5.2) };
+      this.storm.glow = scene.add.image(x, y - 168, 'dot').setDepth(5.1).setTint(0xffd84a).setVisible(false);
+      this.extras.push(this.storm.cloud, this.storm.glow);
+    }
     this.setWorld(world);
-    if (fake) { // easy to tell: it hangs crooked, with the thief's buttons and a feather of his in it
+    if (fake && this.art !== '_fake') { // easy to tell: it hangs crooked, with the thief's buttons and a feather of his in it
       [this.back, this.front].forEach((o) => o.setAngle(-8));
       this.extras.push(scene.add.image(x, y + 20, 'fake_mark').setDepth(7.1).setScale(scale).setAngle(-8));
     }
@@ -60,23 +76,28 @@ export default class Nest {
   }
   // a mushroom has a dent for the egg: the whole cap is behind it, the near side of the dent in front
   squash(on) {
-    const key = on ? 'mushroom_squash' : 'mushroom_rest';
+    if (this.portal) return;
+    const key = this.vent ? 'steam_vent' : on ? 'mushroom_squash' : 'mushroom_rest';
     this.back.setTexture(key); this.front.setTexture(key + '_front');
   }
   // The world decides what the nest is made of and what holds it up.
   setWorld(world) {
     const tex = this.scene.textures;
-    this.art = !this.plain && world && world.art && tex.exists('nestBack_' + world.art) ? '_' + world.art : '';
+    this.art = this.fake && tex.exists('nestBack_fake') && tex.exists('nestFront_fake') ? '_fake' : !this.plain && world && world.art && tex.exists('nestBack_' + world.art) && tex.exists('nestFront_' + world.art) ? '_' + world.art : '';
     this.skin();
     const key = world && world.art && tex.exists('branch_' + world.art) ? 'branch_' + world.art : 'branch';
     // A perch from the nearer edge holds up a still nest (painted art only).
-    if (this.moving || this.bubble || !tex.exists(key)) return;
+    if (this.moving || this.bubble || this.portal || !tex.exists(key)) return;
     const left = this.baseX < 360;
     if (!this.branch) {
       this.branch = this.scene.add.image(left ? -20 : 740, this.baseY + 20 + 29 * this.scaleVal, key)
         .setDepth(4.5).setOrigin(left ? 0 : 1, 0.5).setFlipX(!left);
     } else this.branch.setTexture(key);
     this.branch.setScale(((left ? this.baseX : 720 - this.baseX) + 60) / this.branch.width);
+  }
+  // whether all pictures of this world's nests have arrived
+  static dressed(scene, { art }) {
+    return !art || ['nestBack_', 'nestFront_', 'nestBackDry_', 'nestFrontDry_', 'branch_'].every((k) => scene.textures.exists(k + art));
   }
   // The nest design you chose, worn by the nest you sit in ('' = the world's own).
   setDesign(suffix) {
@@ -86,7 +107,7 @@ export default class Nest {
   // Textures and tint for the current world, design and state.
   skin() {
     const tex = this.scene.textures, art = this.design || this.art;
-    const dry = this.crumbly && tex.exists('nestBackDry' + art);
+    const dry = this.crumbly && tex.exists('nestBackDry' + art) && tex.exists('nestFrontDry' + art);
     this.back.setTexture((dry ? 'nestBackDry' : 'nestBack') + art);
     this.front.setTexture((dry ? 'nestFrontDry' : 'nestFront') + art);
     if (this.spring) this.squash(false);
@@ -117,6 +138,7 @@ export default class Nest {
     this.skin();
     this.fade(1);
     this.glow?.setVisible(false);
+    this.lantern?.setTexture('lantern_open');
   }
   fade(alpha) {
     [this.back, this.front, this.branch, this.flag].forEach((o) => o?.setAlpha(alpha));
@@ -139,10 +161,13 @@ export default class Nest {
       const u = (t - this.moon.t0) % this.moon.period, left = this.moon.on - u;
       // fades in quickly, flickers just before it goes, and stays a faint ghost while away
       this.fade(left <= 0 ? 0.14 : left < 0.5 ? 0.6 + 0.4 * Math.cos(u * 28) : Math.min(1, 0.25 + u * 4));
+      this.lantern?.setTexture(left > 0.5 || (left > 0 && Math.cos(u * 28) > 0) ? 'lantern_open' : 'lantern_flower');
     }
     const nx = this.xAt(t);
     this.back.x = nx; this.front.x = nx;
     if (this.honey) this.honey.x = nx;
+    this.portal?.setRotation(t * 0.5).setAlpha(0.9 + Math.sin(t * 4) * 0.1);
+    if (this.storm) this.glower(t);
     this.bubble?.float(nx, t);
     if (this.tag) this.tag.x = nx;
     if (this.type === 'flower') {
@@ -156,6 +181,12 @@ export default class Nest {
         b.setDepth(Math.sin(a) > 0 ? 7.1 : 4.9);
       });
     }
+  }
+  // The cloud over it: dark while it is calm, glowing and shaking when lightning is near.
+  glower(t) {
+    const { cloud, glow, at } = this.storm, left = at - t, hot = left < WARNING;
+    cloud.setPosition(this.baseX + (hot ? Math.sin(t * 48) * 6 : Math.sin(t * 1.3) * 5), this.baseY - 176).setScale(hot ? 1.02 + 0.08 * Math.sin(t * 20) : 0.86);
+    glow.setVisible(hot).setPosition(cloud.x, cloud.y + 10).setScale(11 + Math.sin(t * 20) * 1.6, 8.5 + Math.sin(t * 20) * 1.2);
   }
   // Returns particle tint + whether landing is slippery.
   landFx() {
@@ -179,7 +210,7 @@ export default class Nest {
     this._recoilTween = this.scene.tweens.add({ targets: [this.back, this.front], y: this.baseY + 30, duration: 80, yoyo: true, ease: 'Sine.easeOut' });
   }
   fadeOut() {
-    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag, this.honey, this.bubble?.pic].filter(Boolean);
+    const all = [this.back, this.front, ...this.extras, this.tag, this.branch, this.flag, this.honey, this.bubble?.pic, this.portal].filter(Boolean);
     this.scene.tweens.add({ targets: all, alpha: 0, duration: 350, onComplete: () => this.destroy() });
   }
   destroy() {
@@ -189,6 +220,7 @@ export default class Nest {
     if (this.branch) this.branch.destroy();
     this.flag?.destroy();
     this.honey?.destroy();
+    this.portal?.destroy();
     this.bubble?.destroy();
   }
 }

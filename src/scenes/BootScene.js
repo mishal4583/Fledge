@@ -332,7 +332,7 @@ export default class BootScene extends Phaser.Scene {
   // Plain stand-ins for the thieves of the later worlds and what they throw (painted over like Gulp's), and the
   // obstacles that have no painted picture yet.
   makeThieves() {
-    [['dusty', 449, '#e8a860', '#fff0d0'], ['grumble', 448, '#a9cdf0', '#eef7ff'], ['sizzle', 381, '#4a3a3c', '#e8b088'], ['snatch', 350, '#2c3350', '#f4f2ea']].forEach(([id, h, body, belly]) => {
+    [['dusty', 449, '#e8a860', '#fff0d0'], ['grumble', 448, '#a9cdf0', '#eef7ff'], ['sizzle', 381, '#4a3a3c', '#e8b088'], ['snatch', 350, '#2c3350', '#f4f2ea'], ['rumble', 432, '#5a5258', '#ecd0b8'], ['murk', 384, '#4a3a94', '#b8a0f0']].forEach(([id, h, body, belly]) => {
       const eyes = (c, x, y, r, mood) => [-1, 1].forEach((s) => {
         this.disc(c, x + s * r * 1.25, y, r, r, '#ffffff');
         this.disc(c, x + s * r * 1.25, y - (mood === 'win' ? -r * 0.2 : r * 0.3), r * 0.5, mood === 'hit' ? r * 0.15 : r * 0.5, '#1b1b22');
@@ -348,7 +348,7 @@ export default class BootScene extends Phaser.Scene {
       }));
       this.tex(id + '_head', 128, 128, (c) => { this.disc(c, 64, 64, 58, 54, body); eyes(c, 64, 54, 17, 'fly'); this.disc(c, 64, 92, 20, 6, '#7a2f3a'); });
     });
-    [['dusty', '#4f9a3c'], ['grumble', '#f2f8ff'], ['sizzle', '#ff7a1a'], ['snatch', '#8a9a3a']].forEach(([id, fill]) => this.tex(id + '_throw', 176, 176, (c) => {
+    [['dusty', '#4f9a3c'], ['grumble', '#f2f8ff'], ['sizzle', '#ff7a1a'], ['snatch', '#8a9a3a'], ['rumble', '#ffd23f'], ['murk', '#6a4fc0']].forEach(([id, fill]) => this.tex(id + '_throw', 176, 176, (c) => {
       this.disc(c, 88, 88, 80, 80, 'rgba(60,40,30,0.55)'); this.disc(c, 88, 88, 73, 73, fill); this.disc(c, 64, 60, 22, 14, 'rgba(255,255,255,0.6)', -0.6);
     }));
     // a whirl of sand: bands that get narrower towards the foot
@@ -359,6 +359,32 @@ export default class BootScene extends Phaser.Scene {
         c.strokeStyle = 'rgba(255,242,196,0.9)'; c.lineWidth = 4; c.lineCap = 'round';
         c.beginPath(); c.ellipse(x, y, r * 0.9, 14 - u * 5, 0, 0.3, 2.5); c.stroke();
       }
+    });
+    this.tex('snow_cliff', 192, 128, (c) => { this.disc(c, 96, 78, 78, 44, '#6f98cc'); this.disc(c, 96, 44, 92, 28, '#ffffff'); });
+    this.tex('cloud_mark', 160, 128, (c) => { [[48, 76, 42], [112, 76, 42], [80, 54, 46], [80, 84, 50]].forEach(([x, y, r]) => this.disc(c, x, y, r, r * 0.8, '#5d5f70')); this.disc(c, 80, 84, 24, 14, '#d8b070'); });
+    this.tex('portal', 256, 256, (c) => {
+      for (const [w, col] of [[26, '#1f6f6a'], [14, '#59c8a8']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(128, 128, 108, 0, Math.PI * 2); c.stroke(); }
+      for (let i = 0; i < 12; i++) this.disc(c, 128 + Math.cos(i * 0.5236) * 108, 128 + Math.sin(i * 0.5236) * 108, 11, 11, i % 3 ? '#b08af0' : '#ffe9a8');
+    });
+    [['lantern_flower', '#8a3f86', null], ['lantern_open', '#d8708a', '#ffe27a']].forEach(([key, bell, light]) => this.tex(key, 128, 160, (c) => {
+      c.strokeStyle = '#3f7a4a'; c.lineWidth = 9; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(24, 156); c.bezierCurveTo(0, 70, 20, 8, 78, 26); c.stroke();
+      this.disc(c, 78, 64, light ? 44 : 34, 40, bell);
+      if (light) this.disc(c, 78, 84, 28, 22, light);
+    }));
+    ['', '_front'].forEach((part) => this.tex('steam_vent' + part, 176, 136, (c) => {
+      if (part) { c.beginPath(); c.rect(0, 56, 176, 80); c.clip(); }
+      this.disc(c, 88, 88, 84, 46, '#5a4d50'); if (!part) this.disc(c, 88, 52, 32, 10, '#ff9a2a');
+    }));
+    this.tex('murk_small', 160, 160, (c) => {
+      [-1, 1].forEach((k) => { this.disc(c, 80 + k * 42, 70, 36, 30, '#7a62c8', k * 0.4); this.disc(c, 80 + k * 32, 108, 24, 18, '#5a46a0'); this.disc(c, 80 + k * 14, 66, 10, 12, '#ffffff'); this.disc(c, 80 + k * 13, 67, 5, 6, '#1b1b22'); });
+      this.disc(c, 80, 96, 26, 34, '#4a3a94');
+    });
+    // darkness with a hole in the middle (drawn very large)
+    this.tex('dark_hole', 512, 512, (c) => {
+      const g = c.createRadialGradient(256, 256, 13, 256, 256, 46);
+      g.addColorStop(0, 'rgba(12,8,38,0)'); g.addColorStop(0.45, 'rgba(12,8,38,0.45)'); g.addColorStop(1, 'rgba(12,8,38,1)');
+      c.fillStyle = g; c.fillRect(0, 0, 512, 512);
     });
     // ice over the front of a nest, whole and cracked (the nest's own size and place)
     [['ice_block', []], ['ice_block_cracked', [[[60, 50], [74, 76], [62, 96], [78, 122]], [[118, 48], [104, 70], [120, 88], [110, 118]], [[74, 76], [104, 70]]]]].forEach(([key, cracks]) => this.tex(key, 176, 136, (c) => {

@@ -92,6 +92,8 @@ export default class AudioManager {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone({ freq: f, dur: 0.24, vol: 0.1, delay: 0.08 + i * 0.1 }));
     [0.62, 0.78].forEach((delay) => this.tone({ freq: 1900, end: 2700, dur: 0.08, vol: 0.06, delay }));
   }
+  thunder() { this.noise({ dur: 0.09, vol: 0.2, from: 4200, to: 900 }); this.noise({ dur: 0.7, vol: 0.2, from: 420, to: 60 }); this.tone({ freq: 90, end: 42, dur: 0.5, type: 'triangle', vol: 0.16 }); }
+  portal() { [392, 587.33, 880].forEach((f, i) => this.tone({ freq: f, end: f * 1.25, dur: 0.2, vol: 0.08, delay: i * 0.06 })); this.noise({ dur: 0.3, vol: 0.05, from: 900, to: 3000 }); }
   whoosh() { this.noise({ dur: 0.28, vol: 0.07, from: 500, to: 2200 }); }
   // Every landing sings a random solfege note — chains become little melodies.
   land() {

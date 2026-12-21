@@ -3,6 +3,10 @@
 // shows the meadow (or drawn) stand-in for it. A picture marked `over` has a drawn stand-in under its own
 // name and size (the later villains): it is painted over that one, so whatever shows it changes at once.
 import { showsSides } from '../utils/Layout.js';
+import { WORLDS, dailyStartWorld } from '../utils/Worlds.js';
+import { villainOf } from '../utils/Villains.js';
+import { LEVELS, PER_WORLD } from '../utils/Levels.js';
+import { Save, dayNumber } from '../utils/SaveStore.js';
 
 export default class LazyScene extends Phaser.Scene {
   constructor() { super('Lazy'); }
@@ -12,7 +16,13 @@ export default class LazyScene extends Phaser.Scene {
       .filter((f) => (!f.wide || showsSides()) && (f.over ? !f.painted : !this.textures.exists(f.key))); // only a wide screen shows the wide ones
   }
   preload() {
-    this.batch = this.wanted();
+    // the world the player is in comes first, then the one after it and today's daily run
+    const at = Math.floor(Save.nextLevel(LEVELS.length) / PER_WORLD);
+    const rank = ({ key }) => {
+      const k = [at, at + 1, dailyStartWorld(dayNumber())].findIndex((w) => WORLDS[w] && (key.startsWith(villainOf(w).id + '_') || new RegExp(`_${WORLDS[w].id}(_|[A-Z]|$)`).test(key) || (w === WORLDS.length - 1 && /hero|_magic/.test(key)))); // the egg's own family waits in the last one
+      return k < 0 ? 3 : k;
+    };
+    this.batch = this.wanted().sort((a, b) => rank(a) - rank(b));
     this.batch.forEach((f) => {
       const key = f.key + (f.over ? '_new' : '');
       this.load.image(key, 'assets/' + f.file);
