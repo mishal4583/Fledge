@@ -193,7 +193,7 @@ export default class UIScene extends Phaser.Scene {
     const ended = () => state() === 'over' || state() === 'won';
     const open = () => !this.card;
     const run = () => open() && !this.inLevel;                    // the endless / daily results
-    const inPause = () => state() === 'paused' && this.inLevel;   // the pause menu has a choice only in a level
+    const inPause = () => state() === 'paused';                   // retry, and levels or home
     this.focus = new KeyFocus(this, [
       { box: () => this.againBtn.box(), act: () => this.restart(), on: run },
       { box: () => this.reviveBtn.box(), act: () => this.secondChance(), on: () => run() && this.reviveBtn.enabled },
@@ -217,7 +217,7 @@ export default class UIScene extends Phaser.Scene {
       else if (ended()) { if (this.card) this.nextCard(); else if (this.inLevel) this.goLevels(); else this.restart(); }
     });
     key('ENTER', () => {
-      if (state() === 'paused') { if (this.inLevel && this.focus.at >= 0) this.focus.press(); else this.resumeGame(); }
+      if (state() === 'paused') { if (this.focus.at >= 0) this.focus.press(); else this.resumeGame(); }
       else if (ended()) this.focus.press();
     });
     key('SPACE', () => { if (ended()) this.focus.press(); });
@@ -257,14 +257,12 @@ export default class UIScene extends Phaser.Scene {
     const t2 = this.resumeHint = this.add.text(GAME_W / 2, GAME_H / 2 + 120, '', { fontFamily: FONT, fontSize: '26px', fontStyle: '700', color: '#e8f0d8' }).setOrigin(0.5);
     this.pausedC.add([dim, t1, btn.gfx, btn.txt, btn.zone, t2]);
     this.pauseDim = this.tapOn(dim, () => this.resumeGame());
-    // in a level: start it over, or leave for the level path
+    // start over, or leave: for the level path in a level, for home in an endless or daily run
     const choice = (x, text, act) => button(this, this.pausedC, x, GAME_H / 2 + 240, 270, 96, { kind: 'leaf', radius: 46, text, onTap: () => { this.registry.get('audio')?.pop(); act(); } });
     this.pauseChoices = [
       choice(GAME_W / 2 - 145, 'RETRY', () => this.retryFromPause()),
-      choice(GAME_W / 2 + 145, 'LEVELS', () => this.levelsFromPause()),
+      choice(GAME_W / 2 + 145, this.inLevel ? 'LEVELS' : 'HOME', () => this.levelsFromPause()),
     ];
-    const inLevel = this.registry.get('level') !== null && this.registry.get('level') !== undefined;
-    this.pauseChoices.forEach((b) => b.setEnabled(inLevel));
   }
 
   // The results screen: what this run moved, then one tap to fly again.
@@ -528,6 +526,7 @@ export default class UIScene extends Phaser.Scene {
 
   retryFromPause() {
     if (this.registry.get('state') !== 'paused') return;
+    if (!this.inLevel) this.scene.get('Game')?.quitRun();
     this.resumeGame();
     this.replay();
   }
@@ -535,10 +534,12 @@ export default class UIScene extends Phaser.Scene {
   levelsFromPause() {
     if (this.registry.get('state') !== 'paused') return;
     const world = LEVELS[this.registry.get('level')]?.world ?? 0;
+    if (!this.inLevel) this.scene.get('Game')?.quitRun();
     this.resumeGame();
     this.registry.set('state', 'menu');
     this.scene.stop('Game');
-    this.scene.start('Levels', { world });
+    if (this.inLevel) this.scene.start('Levels', { world });
+    else this.scene.start('Menu');
   }
 
   // what the player had when the run began, to tell what it added

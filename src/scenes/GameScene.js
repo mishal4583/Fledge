@@ -1374,6 +1374,14 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.shake(200, 0.006);
   }
 
+  // Leaving an endless or daily run from the pause menu: the score is already counted at each landing,
+  // so this only closes today's run (as a fall would) and saves.
+  quitRun() {
+    if (this.level || this.state === 'over') return;
+    if (this.daily && this.score > 0) Save.finishDaily();
+    Save.flush(true);
+  }
+
   // Rewarded-ad second chance: back on the last safe nest, score kept, combo reset.
   revive() {
     if (this.passenger?.held) this.family.uncage(this.passenger); // a second chance frees the friend again
