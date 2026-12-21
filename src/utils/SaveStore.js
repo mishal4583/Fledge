@@ -55,6 +55,9 @@ export const parseSave = (raw) => {
     goalDay: clean(obj.goals && obj.goals.d),
     goalProg: cleanMap(obj.goals && obj.goals.p),
     bird: clean(obj.bird),                  // companion: 0 = none, 1+i = bird i
+    // Friends kept from when every bird still hatched by nest count (bit i = bird i): a save from before keeps them.
+    keptFriends: obj.kf === undefined
+      ? BIRDS.reduce((m, b, i) => (b.was !== undefined && b.was <= clean(obj.nests) ? m | (1 << i) : m), 0) : clean(obj.kf),
     nest: clean(obj.nest),                  // the nest you sit in: 0 = the world's, 1+d = nest design d
     seenBirds: clean(obj.seen && obj.seen.b), seenEggs: clean(obj.seen && obj.seen.e), seenNests: clean(obj.seen && obj.seen.n),
     worldNests: Array.isArray(obj.wn) ? obj.wn.slice(0, 16).map(clean) : [],
@@ -76,6 +79,7 @@ export const Save = {
   nests: 0,                       // nests landed across all runs (drives the bird collection)
   goalDay: 0, goalProg: {},       // today's goal progress, valid only for goalDay
   birdPick: 0,                    // companion bird (see parseSave)
+  keptFriends: 0,                 // friends owned from before they had to be freed (see parseSave)
   nestIdx: 0,                     // chosen nest design (see parseSave)
   seenBirds: 0, seenEggs: 0, seenNests: 0, // how many the player has looked at, for the "new" dots
   worldNests: [],                 // most nests landed in each world in one visit
@@ -128,10 +132,19 @@ export const Save = {
     if (this.failLevel === i) this.fails = 0;
     this._markExtra();
   },
-  get birds() { return BIRDS.filter((b) => b.at <= this.nests).length; },
+  // Bird i is yours: hatched by the nests landed, or, a friend, freed (its stolen egg brought home).
+  hasBird(i) {
+    const b = BIRDS[i];
+    if (!b) return false;
+    return b.home === undefined ? b.at <= this.nests : ((this.keptFriends >> i) & 1) === 1 || this.levelDone(b.home);
+  },
+  ownedBirds() { return BIRDS.map((b, i) => i).filter((i) => this.hasBird(i)); },
+  get birds() { return this.ownedBirds().length; },
+  // the next bird that hatches by nests, and the count the one before it needed
   get nextBird() { return BIRDS.find((b) => b.at > this.nests) || null; },
+  get lastBirdAt() { return BIRDS.reduce((m, b) => (b.at <= this.nests ? Math.max(m, b.at) : m), 0); },
   // The chosen companion's bird number, or -1.
-  get companion() { return this.birdPick > 0 && this.birdPick <= this.birds ? this.birdPick - 1 : -1; },
+  get companion() { return this.birdPick > 0 && this.hasBird(this.birdPick - 1) ? this.birdPick - 1 : -1; },
 
   hasWorld(i) { return i === 0 || (this.worldMask & (1 << i)) !== 0; },
   get eggPick() {
@@ -171,6 +184,7 @@ export const Save = {
     this.worldMask |= st.worlds;
     if (!this._touched || this.eggIdx === 0) this.eggIdx = st.egg;
     if (!this._touched || this.birdPick === 0) this.birdPick = st.bird;
+    this.keptFriends |= st.keptFriends;
     if (!this._touched || this.nestIdx === 0) this.nestIdx = st.nest;
     this.seenBirds = Math.max(this.seenBirds, st.seenBirds);
     this.seenEggs = Math.max(this.seenEggs, st.seenEggs);
@@ -347,7 +361,7 @@ export const Save = {
       egg: this.eggIdx,
       nests: this.nests,
       goals: { d: this.goalDay, p: this.goalProg },
-      bird: this.birdPick,
+      bird: this.birdPick, kf: this.keptFriends,
       nest: this.nestIdx,
       seen: { b: this.seenBirds, e: this.seenEggs, n: this.seenNests },
       wn: Array.from(this.worldNests, (n) => n || 0),

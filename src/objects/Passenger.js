@@ -21,8 +21,18 @@ export default class Passenger {
     if (n > 0) this.crack.setTexture('crack' + Math.min(3, n));
   }
 
+  // In the thief's cage, kept where it is put; out of it, it glides to its place unless `now`.
+  hold(x, y) { this.held = true; this.x = x; this.y = y; }
+  release(now = false) { this.held = false; this.hurry = now ? 14 : 2.5; }
+
   // flying: behind the egg; otherwise: in the nest, at its side
   follow(dt, t, egg, nest, flying) {
+    if (this.held) {
+      this.pic.setPosition(this.x, this.y).setAngle(Math.sin(t * 2.4) * 4);
+      this.crack.setPosition(this.x, this.y).setAngle(this.pic.angle);
+      this.string.clear();
+      return;
+    }
     let tx, ty;
     if (flying) {
       if (Math.abs(egg.vx) > 20) this.side = egg.vx > 0 ? -1 : 1;

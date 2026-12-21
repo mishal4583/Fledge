@@ -125,7 +125,7 @@ export default class LevelResults {
     }
 
     this.next.txt.setText(!won ? 'TRY AGAIN' : i + 1 < LEVELS.length ? 'NEXT LEVEL' : 'ALL LEVELS');
-    const way = won ? ahead(i) : ''; // how far it still is to the family
+    const way = won ? ahead(i) : r.caught ? 'FREE ' + r.caught + ' AGAIN' : ''; // how far it still is to the family
     this.ahead.setText(way);
     this.next.txt.y = way ? -16 : 0;
     const offer = !won && YT.adsAvailable && !this.ui.registry.get('reviveUsed') && r.landed >= REVIVE_MIN_NESTS;

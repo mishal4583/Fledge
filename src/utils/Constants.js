@@ -19,19 +19,23 @@ export const SKINS = [
 export const STAGE_NESTS = 6; // one world per stage
 export const STAGE_BONUS = 5;
 // The bird collection: nests landed across ALL runs hatch these, so even a short run is progress.
+// The friends (friend: the world they are locked up in) come another way: the egg frees them from the thief's cage
+// at the start of that world, and they are theirs once the stolen egg they carry is home, at level `home` (0-based).
+// was: the nest count that used to hatch them, so a player who had one by then keeps it.
 export const BIRDS = [
-  { name: 'ROBIN', at: 5, body: '#8a6a55', belly: '#e8825a', crest: 0 },
+  { name: 'ROBIN', friend: 0, home: 3, was: 5, body: '#8a6a55', belly: '#e8825a', crest: 0 },
   { name: 'BLUEBIRD', at: 15, body: '#5b8fd6', belly: '#f3d7b0', crest: 0 },
   { name: 'CANARY', at: 30, body: '#f2cd3c', belly: '#fff0a8', crest: 1 },
   { name: 'SPARROW', at: 50, body: '#a3825a', belly: '#e9dcc4', crest: 0 },
   { name: 'CARDINAL', at: 75, body: '#d6453d', belly: '#ec7a66', crest: 2 },
   { name: 'FINCH', at: 105, body: '#7fae4c', belly: '#dcea9c', crest: 1 },
-  { name: 'PUFFIN', at: 140, body: '#2f3440', belly: '#f4f2ec', crest: 0 },
-  { name: 'KINGFISHER', at: 180, body: '#1f97a8', belly: '#f0a04a', crest: 2 },
+  { name: 'PUFFIN', friend: 3, home: 27, was: 140, body: '#2f3440', belly: '#f4f2ec', crest: 0 },
+  { name: 'KINGFISHER', friend: 1, home: 11, was: 180, body: '#1f97a8', belly: '#f0a04a', crest: 2 },
   { name: 'FLAMINGO', at: 230, body: '#f08aae', belly: '#ffc6d8', crest: 1 },
-  { name: 'JAY', at: 290, body: '#4667c4', belly: '#dfe6f7', crest: 2 },
+  { name: 'JAY', friend: 5, home: 43, was: 290, body: '#4667c4', belly: '#dfe6f7', crest: 2 },
   { name: 'PEACOCK', at: 360, body: '#2a7f8f', belly: '#55b77a', crest: 3 },
   { name: 'PHOENIX', at: 450, body: '#f0662c', belly: '#ffd25a', crest: 3 },
+  { name: 'STARLING', friend: 7, home: 59, body: '#3b2c6e', belly: '#8f7ae0', crest: 0 },
 ];
 // Small deterministic RNG so the daily run is the same course for everyone.
 export const mulberry32 = (seed) => () => {

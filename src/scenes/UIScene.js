@@ -360,7 +360,7 @@ export default class UIScene extends Phaser.Scene {
     this.barTween?.stop();
     this.fillBird(this.birdTxt, this.birdBar, this.birdIcon, [200, 614, 420, 28]);
     if (!next) return;
-    const prevAt = Save.birds ? BIRDS[Save.birds - 1].at : 0;
+    const prevAt = Save.lastBirdAt;
     const k = { v: Math.max(0, (this.nestsAtStart - prevAt) / (next.at - prevAt)) };
     const to = (Save.nests - prevAt) / (next.at - prevAt);
     const draw = () => this.drawBar(this.birdBar, 200, 614, 420, 28, k.v, 0xffd23f);
@@ -373,7 +373,8 @@ export default class UIScene extends Phaser.Scene {
   // what has been earned since the run began
   earned() {
     const out = [];
-    for (let i = this.birdsAtStart; i < Save.birds; i++) out.push({ title: 'NEW BIRD!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 });
+    Save.ownedBirds().filter((i) => !(this.birdsAtStart || Save.ownedBirds()).includes(i))
+      .forEach((i) => out.push({ title: BIRDS[i].home === undefined ? 'NEW BIRD!' : 'NEW FRIEND!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 }));
     eggList().forEach((e) => {
       if (e.open && !this.eggsAtStart.has(e.name)) {
         out.push({ title: 'NEW EGG!', name: e.name, tex: [e.tex + '_big', e.tex, 'egg_big'].find((k) => this.textures.exists(k)) || 'egg', tint: e.tint, size: 300 });
@@ -543,7 +544,7 @@ export default class UIScene extends Phaser.Scene {
   // what the player had when the run began, to tell what it added
   startTally() {
     this.nestsAtStart = Save.nests;
-    this.birdsAtStart = Save.birds;
+    this.birdsAtStart = Save.ownedBirds();
     this.rememberOwned();
     this.goalsSeen = new Set(Save.goals().filter((g) => g.done).map((g) => g.id));
     this.loadedAtStart = Save.loaded;
@@ -576,13 +577,12 @@ export default class UIScene extends Phaser.Scene {
       bar.clear(); icon.setVisible(false);
       return;
     }
-    const owned = Save.birds;
-    const prevAt = owned ? BIRDS[owned - 1].at : 0;
+    const prevAt = Save.lastBirdAt;
     const left = next.at - Save.nests;
     txt.setText('NEXT BIRD IN ' + left + (left === 1 ? ' NEST' : ' NESTS'));
     this.drawBar(bar, x, y, w, h, (Save.nests - prevAt) / (next.at - prevAt), 0xffd76a);
     const size = icon.displayWidth;
-    icon.setTexture('bird' + owned).setDisplaySize(size, size).setTint(0x1f2a16).setVisible(true); // a silhouette until it hatches
+    icon.setTexture('bird' + BIRDS.indexOf(next)).setDisplaySize(size, size).setTint(0x1f2a16).setVisible(true); // a silhouette until it hatches
   }
 
   // Journey's three panels: level number, nests to home, feathers.
@@ -669,7 +669,7 @@ export default class UIScene extends Phaser.Scene {
       this._overAt = this.time.now;
       // Against a save that had not arrived when the run began, "new" can't be told apart from "already owned".
       this.cards = this.loadedAtStart ? this.earned() : [];
-      this.birdsAtStart = Save.birds; // a second chance must not show the same cards again
+      this.birdsAtStart = Save.ownedBirds(); // a second chance must not show the same cards again
       this.rememberOwned();
       if (this.cards.length) this.nextCard();
     }

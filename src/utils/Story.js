@@ -1,8 +1,12 @@
 // The story, told on the way and without words: the egg does not know where it comes from. In every world it
-// finds two lost little eggs and carries them home, one to level 4 and one to level 8. They hatch among their
-// family, the mark on its own shell lights up a little more, and the parents show the way to the next world.
-// At the end of the last one its own parents are waiting, and it hatches too.
+// brings two stolen little eggs home, one to level 4 and one to level 8. The first it frees from the thief's cage
+// at the start of the world, and in some worlds a young bird is locked up in there too: that friend carries the
+// egg in its feet beside ours, and flies away free once it is home. The second the thief steals on the way, and
+// it has to be won back. They hatch among their family, the mark on its own shell lights up a little more, and
+// the parents show the way to the next world. At the end of the last one its own parents are waiting, and it
+// hatches too, with every friend it freed come to see.
 import { WORLDS, pickTex } from './Worlds.js';
+import { BIRDS } from './Constants.js';
 import { LEVELS, PER_WORLD } from './Levels.js';
 import { Save } from './SaveStore.js';
 
@@ -17,6 +21,18 @@ export const isStolen = (level) => level.world !== LAST_WORLD && level.step >= H
 export const carries = (level) => !isStolen(level) && !(level.world === LAST_WORLD && level.step >= HALF);
 // a new little egg is met here
 export const meets = (level) => level.step % HALF === 0 && !(level.world === LAST_WORLD && level.step === HALF);
+
+// The friend locked up in a world's cage, or null: { i: its bird number, id: its pictures' name, name, ... }
+export const friendOf = (world) => {
+  const i = BIRDS.findIndex((b) => b.friend === world);
+  return i < 0 ? null : { ...BIRDS[i], i, id: BIRDS[i].name.toLowerCase() };
+};
+// the first half of a world: the friend carries the egg (if the world has one)
+export const withFriend = (level) => !!level && level.step < HALF && !!friendOf(level.world);
+// every friend freed so far, for the homecoming
+export const friendsFreed = () => WORLDS.map((w, i) => friendOf(i)).filter((f) => f && Save.hasBird(f.i));
+// a picture of the friend, or its bird in the collection until that has loaded
+export const friendTex = (scene, f, pose) => (scene.textures.exists(f.id + '_' + pose) ? f.id + '_' + pose : 'bird' + f.i);
 
 // how many of a world's two chicks are home
 export const chicksIn = (world) => [HALF - 1, PER_WORLD - 1].filter((k) => Save.levelDone(world * PER_WORLD + k)

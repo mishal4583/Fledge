@@ -36,7 +36,7 @@ export default class MenuScene extends ScreenScene {
 
     // the egg you chose, with your companion beside it
     const egg = chosenEgg();
-    const bird = Save.companion >= 0 ? Save.companion : Save.birds - 1; // the latest one, until you choose
+    const bird = Save.companion >= 0 ? Save.companion : (Save.ownedBirds().pop() ?? -1); // the latest one, until you choose
     const perch = this.add.container(bird >= 0 ? 296 : mid, 372);
     const shell = bigEgg(this, 0, -24, egg.tex, 152).setTint(egg.tint);
     const mark = this.add.image(0, 14, 'mark' + petals()).setDisplaySize(32, 32);

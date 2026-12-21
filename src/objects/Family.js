@@ -5,7 +5,7 @@ import { WORLDS } from '../utils/Worlds.js';
 import { villainOf } from '../utils/Villains.js';
 import { scenery, label } from '../utils/Ui.js';
 import { view } from '../utils/Layout.js';
-import { chicksIn, chickTex, lostTex, parentTex, petals, isEnding } from '../utils/Story.js';
+import { chicksIn, chickTex, lostTex, parentTex, petals, isEnding, friendsFreed, friendTex } from '../utils/Story.js';
 
 const GROWN = 104, CHICK = 96;
 const FLAP = 120; // ms a wing stays up, or down
@@ -20,8 +20,8 @@ export default class Family {
   }
 
   // A bird takes off: its picture with the wings up, and the one with the wings down in turn (or squashed, while there is none).
-  fly(p, who, tall) {
-    const s = this.scene, tex = s.textures, up = 'fly_' + who, down = up + '_down';
+  fly(p, who, tall, up = 'fly_' + who, down = up + '_down') {
+    const s = this.scene, tex = s.textures;
     if (!tex.exists(up)) return;
     s.tweens.killTweensOf(p);
     p.y -= p.displayHeight * p.originY - p.displayHeight / 2;
@@ -97,7 +97,8 @@ export default class Family {
   // The little egg is home. Returns how many ms it all takes.
   reunion(nest, passenger) {
     const s = this.scene, { x, baseY } = nest, level = s.level, last = level.step === WORLDS.length - 1;
-    passenger?.destroy();
+    const friend = passenger?.bird ? passenger : null;
+    if (friend) friend.dropEgg(); else passenger?.destroy();
     this.hearts(x, baseY - 110);
     s.tweens.add({ targets: s.egg, x: x - 36, duration: 320, ease: 'Sine.easeInOut' });
     const little = this.pic(x + 44, baseY - 8, lostTex(s, s.worldIdx), 50, 6.2);
@@ -111,6 +112,11 @@ export default class Family {
         this.hearts(x, baseY - 150, 7);
       });
     });
+    if (friend) {
+      s.time.delayedCall(2300, () => this.thanks(nest, friend));
+      s.time.delayedCall(4500, () => this.otherOne(nest));
+      return 6900;
+    }
     if (!last) {
       s.time.delayedCall(2700, () => this.otherOne(nest));
       return 5200;
@@ -118,6 +124,124 @@ export default class Family {
     s.time.delayedCall(2500, () => this.light(nest));
     s.time.delayedCall(3700, () => this.showWay(nest));
     return 6800;
+  }
+
+  // The parents bow to the friend who carried their egg; it cuddles the big egg, says thank you, and flies away free.
+  thanks(nest, f) {
+    const s = this.scene, { baseY } = nest, side = f.dir;
+    this.parents.forEach((p, i) => s.tweens.add({ targets: p, angle: (p.flipX ? -1 : 1) * 14, y: p.y + 6, duration: 260, delay: i * 120, yoyo: true, hold: 420, ease: 'Sine.easeInOut' }));
+    s.tweens.add({ targets: f.pic, x: s.egg.x + side * 58, y: baseY - 40, duration: 380, ease: 'Quad.easeOut' }); // over to the big egg
+    s.time.delayedCall(400, () => {
+      f.show('thanks');
+      f.pic.setFlipX(side > 0);
+      this.hearts((f.pic.x + s.egg.x) / 2, baseY - 120, 4);
+      s.egg.setMood('happy');
+      s.banner(330, f.name + ' IS FREE!', '#c8f0a8', 64);
+      s.audio.golden();
+    });
+    s.time.delayedCall(1500, () => {
+      const up = f.has('fly') ? f.bird.id + '_fly' : 'bird' + f.bird.i;
+      this.fly(f.pic, null, 132, up, f.bird.id + '_fly_down');
+      f.pic.setFlipX(false);
+      s.audio.whoosh();
+      // once round above the nest, then up and away
+      const go = { a: 0 }, cx = nest.x, cy = baseY - 190, x0 = f.pic.x, y0 = f.pic.y;
+      s.tweens.add({
+        targets: go, a: 1, duration: 1300, ease: 'Sine.easeIn',
+        onUpdate: () => {
+          const a = go.a * Math.PI * 1.5, k = Math.min(1, go.a * 3);
+          const ox = cx + Math.sin(a) * 150, oy = cy - (1 - Math.cos(a)) * 70 - go.a * go.a * 700;
+          f.pic.setPosition(x0 + (ox - x0) * k, y0 + (oy - y0) * k).setFlipX(Math.cos(a) < 0);
+        },
+        onComplete: () => f.destroy(),
+      });
+    });
+  }
+
+  // The thief's cage (or bubble) on the first nest of a world, with the stolen egg in it, and the friend if there is
+  // one; the thief dozes beside it. Our egg lands with a thump, the door bursts open and the thief wakes up.
+  // `falling`: the thump is the egg dropping in at the very start (GameScene.fallen calls open). A press ends it all.
+  rescue(nest, carrier) {
+    const s = this.scene, who = villainOf(s.worldIdx), friend = carrier?.bird ? carrier : null;
+    const side = nest.x < GAME_W / 2 ? 1 : -1;
+    const cx = Phaser.Math.Clamp(nest.x + side * (nest.halfWidth + 66), 70, GAME_W - 70), cy = nest.baseY - 64;
+    const bubble = who.holder === 'bubble';
+    const holder = this.pic(cx, cy, who.holder, bubble ? 124 : 136, 6.4);
+    if (friend) friend.hold(cx - 16, cy + (bubble ? 4 : 16), cx + 24, cy + (bubble ? 18 : 28));
+    else carrier?.hold(cx, cy + (bubble ? 6 : 24));
+    const asleep = s.textures.exists(who.id + '_sleep') ? who.id + '_sleep' : who.id + '_fly';
+    // on the other side of the nest, level with it: the way up, to the next nest, stays clear
+    const vx = Phaser.Math.Clamp(nest.x - side * (nest.halfWidth + 96), 96, GAME_W - 96), vy = nest.baseY - 92;
+    const thief = this.pic(vx, vy, asleep, 190, 6.3);
+    s.tweens.add({ targets: thief, y: vy + 8, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const zs = [];
+    const snore = s.time.addEvent({ delay: 650, loop: true, callback: () => {
+      const z = s.add.text(thief.x + 40, thief.y - 70, 'z', { fontFamily: 'Arial', fontSize: '34px', fontStyle: 'bold', color: '#ffffff' }).setDepth(6.5).setStroke('#57703f', 6);
+      zs.push(z);
+      s.tweens.add({ targets: z, x: z.x + 40, y: z.y - 90, alpha: 0, scale: 1.6, duration: 1300, onComplete: () => z.destroy() });
+    } });
+    const timers = [], later = (ms, fn) => timers.push(s.time.delayedCall(ms, fn));
+    const r = { opened: false };
+    r.open = () => {
+      if (r.opened) return;
+      r.opened = true;
+      nest.bounce();
+      s.egg.setMood('happy');
+      s.tweens.add({ targets: holder, angle: { from: -10, to: 10 }, duration: 60, yoyo: true, repeat: 2, onComplete: () => holder.setAngle(0) });
+      later(220, () => {
+        s.audio.crack();
+        s.burst(cx, cy, true, 0xfff3c4);
+        if (bubble) {
+          if (s.textures.exists('bubble_pop')) holder.setTexture('bubble_pop').setScale(124 / 256 * 1.15);
+          s.tweens.add({ targets: holder, scale: holder.scale * 1.3, alpha: 0, duration: 380, ease: 'Quad.easeOut' });
+        } else if (s.textures.exists('cage_open')) holder.setTexture('cage_open');
+        else s.tweens.add({ targets: holder, angle: side * 24, y: cy + 10, duration: 260, ease: 'Back.easeOut' });
+        carrier?.release();
+        if (friend) this.hearts(cx, cy - 60, 3);
+      });
+      later(800, () => {
+        snore.remove();
+        s.tweens.killTweensOf(thief);
+        const awake = s.textures.exists(who.id + '_lunge') ? who.id + '_lunge' : who.id + '_fly';
+        thief.setTexture(awake).setScale(190 / thief.height);
+        s.tweens.add({ targets: thief, angle: { from: -8, to: 8 }, duration: 70, yoyo: true, repeat: 3, onComplete: () => thief.setAngle(0) });
+        s.banner(330, who.after, '#ffb95e', 56);
+        s.audio.danger();
+      });
+      later(1700, () => {
+        s.tweens.add({ targets: thief, y: thief.y - view.h, x: thief.x - side * 160, duration: 1100, ease: 'Quad.easeIn' });
+        if (!bubble) s.tweens.add({ targets: holder, alpha: 0, y: holder.y + 30, duration: 500 });
+      });
+      later(2900, () => r.finish());
+    };
+    r.finish = () => {
+      timers.forEach((t) => t.remove());
+      snore.remove();
+      [holder, thief, ...zs].forEach((o) => { s.tweens.killTweensOf(o); o.destroy(); });
+      if (carrier?.held) carrier.release(true);
+      if (s.rescue === r) s.rescue = null;
+    };
+    s.rescue = r;
+    return r;
+  }
+
+  // Out of tries in a friend's half of the world: the thief's cage drops over the friend again.
+  caught(f) {
+    const s = this.scene, who = villainOf(s.worldIdx);
+    const x = f.pic.x, y = f.pic.y;
+    f.hold(x, y, f.ex, f.ey);
+    const cage = this.pic(x, y - view.h * 0.6, who.holder, 136, 6.4);
+    s.tweens.add({ targets: cage, y: y - 6, duration: 420, ease: 'Bounce.easeOut' });
+    const thief = this.pic(x, y - view.h * 0.6 - 190, who.id + '_win', 200, 6.3);
+    s.tweens.add({ targets: thief, y: y - 190, duration: 420, ease: 'Quad.easeOut' });
+    this.cage = [cage, thief];
+  }
+
+  // a second chance: the cage is gone and the friend is out again
+  uncage(f) {
+    (this.cage || []).forEach((o) => { this.scene.tweens.killTweensOf(o); o.destroy(); });
+    this.cage = null;
+    f.release(true);
   }
 
   // One is home, and one is still missing: the thief has it, or it is out there somewhere.
@@ -216,6 +340,14 @@ export default class Family {
       s.tweens.add({ targets: c, x: gx, y: gy, delay: 4700 + k * 90, duration: 900, ease: 'Sine.easeOut',
         onComplete: () => s.tweens.add({ targets: c, y: gy - 16, duration: 300, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }) });
     });
+    // and every friend it freed flies in
+    this.friends = friendsFreed().map((f, k) => {
+      const left = k % 2 === 0, hx = GAME_W / 2 + (k - (friendsFreed().length - 1) / 2) * 120, hy = baseY - 300 - (k % 2) * 60;
+      const p = this.pic(left ? -view.ox - 90 : GAME_W + view.ox + 90, hy - 220, friendTex(s, f, 'fly'), 118, 30.4).setFlipX(!left);
+      this.fly(p, null, 118, friendTex(s, f, 'fly'), f.id + '_fly_down');
+      s.tweens.add({ targets: p, x: hx, y: hy, delay: 5000 + k * 160, duration: 1200, ease: 'Sine.easeOut' });
+      return [p, f];
+    });
     s.time.delayedCall(6700, () => { s.banner(330, 'EVERY JOURNEY LEADS HOME', '#ffe08a', 60); s.audio.milestone(5); });
     s.time.delayedCall(7000, () => this.firstFlight(x, baseY));
     return 11200;
@@ -223,11 +355,13 @@ export default class Family {
 
   // Its very first flight: round and round over the nest, and its parents with it.
   firstFlight(x, y) {
-    const s = this.scene, mid = GAME_W / 2, birds = [[this.hero, 'hero', 200], ...this.parents.map((p) => [p, 'magic', 210])].filter(([p]) => p);
+    const s = this.scene, mid = GAME_W / 2;
+    const birds = [[this.hero, 'hero', 200], ...this.parents.map((p) => [p, 'magic', 210]),
+      ...(this.friends || []).map(([p, f]) => [p, null, 118, friendTex(s, f, 'fly'), f.id + '_fly_down'])].filter(([p]) => p);
     if (!s.textures.exists('fly_hero')) return;
     s.audio.whoosh();
-    birds.forEach(([p, who, tall], i) => {
-      this.fly(p, who, tall);
+    birds.forEach(([p, who, tall, up, down], i) => {
+      this.fly(p, who, tall, up, down);
       p.setDepth(31 - i * 0.1);
       const go = { a: 0, k: 0 }, x0 = p.x, y0 = p.y;
       s.tweens.add({ targets: go, k: 1, duration: 1100, delay: i * 260, ease: 'Sine.easeInOut' }); // from where it sat into the round

@@ -31,17 +31,19 @@ A brand-new player skips the menu and is in the first throw within a second (tit
 - **Patterned eggs** (`utils/Designs.js`): strawberry, watermelon, bumblebee, panda at 3, 10, 25, 50 daily goals finished; galaxy and rainbow at 3 and 7 days in a row; clockwork at score 200; golden once every bird has hatched.
 - **Nests to sit in:** straw hat, teacup, flower crown at 100, 250, 500 nests; cloud on reaching the Magic Forest; pumpkin at a 5-day streak; golden nest once every egg is owned. The chosen design is worn by the nest you sit in; the nest you aim for keeps the world's look.
 
-## The story (`utils/Story.js`, `objects/Family.js`, `objects/Passenger.js`)
+## The story (`utils/Story.js`, `objects/Family.js`, `objects/Passenger.js`, `objects/Friend.js`)
 
-The egg does not know where it comes from. In every world it carries two lost little eggs home, and at the end it finds its own parents and hatches. Told in pictures during play; every scene can be skipped with a press after 1.4 s.
+The egg does not know where it comes from. In every world it brings two stolen little eggs home, and at the end it finds its own parents and hatches. Told in pictures during play; every scene can be skipped with a press after 1.4 s.
 
-- **Opening:** a new player's egg falls out of the sky into the first nest (0.95 s; a press ends it and is already the first throw).
-- **Carried:** the little egg sits beside the big one and flies behind it on a string. It has no part in landing or missing. Its shell cracks a little more on each level.
+- **The rescue (level 1 of every world, the first time):** the thief dozes beside his cage (Gulp: his bubble) next to the first nest, with the stolen egg in it. The egg lands with a thump (a new player's egg drops in out of the sky, 0.95 s), the door bursts open, he wakes up ("PINCH IS AFTER YOU!") and flies off. About 3 s; it never holds up a throw. Pictures: `<thief>_sleep`, `cage_open`, `bubble_pop`, each with a fallback.
+- **Friends:** in five worlds a young bird is locked up with the egg: Robin (Meadow), Kingfisher (Waterfall), Puffin (Ice Land), Jay (Autumn), Starling (Magic Forest). For levels 1–4 of that world it carries the egg in its feet beside ours and sits on the rim of each nest, the egg put down beside ours; the chosen companion stays home meanwhile. At level 4 the parents bow, it cuddles the egg and flies away free ("ROBIN IS FREE!"), and joins the bird collection ("NEW FRIEND!"). Out of tries in those levels, the cage drops over it again ("FREE ROBIN AGAIN"); a second chance lets it out. Desert, Volcano and Storm have no friend: the egg carries the stolen egg itself.
+- **The thief prowls:** in levels 2–4 of a world without a villain of their own he crosses the sky far behind the nests once (4.6 s), throwing nothing.
+- **Carried:** without a friend the little egg sits beside the big one and flies behind it on a string. Either way it has no part in landing or missing. Its shell cracks a little more on each level.
 - **Level 4 and level 8 of a world** end at the family's nest: parents wait on it, the little egg hatches. After level 4 the second egg is missing; where the world has a thief (worlds 1–6) he has it, and it is won back by beating him.
 - **Level 8** also lights one petal of the eight-petal mark on the egg's shell, and the parents show the next world.
-- **World 8 is the Magic Forest** (id `night`). Levels 61-64 are the egg's own way home; level 64 ends with its parents, its hatching and the 15 chicks.
-- Nothing extra is saved: chicks, petals and the ending all follow from the levels finished. Chicks gather on Home and stand beside their level on the path.
-- Art: `art-src/story/`; whatever is missing is recoloured by `tools/make-art.py` from the Meadow chick, the canary, the phoenix and the cream egg. Prompt in `CODEX-STORY-PROMPT.md`, plan for the other villains in `STORY-PLAN.md`.
+- **World 8 is the Magic Forest** (id `night`). Levels 61-64 are the egg's own way home; level 64 ends with its parents, its hatching, the 15 chicks and every friend it freed, who fly its first flight with it.
+- Nothing extra is saved: chicks, friends, petals and the ending all follow from the levels finished. Chicks gather on Home and stand beside their level on the path.
+- Art: `art-src/story/` and `art-src/friends/` (prompt `CODEX-PARTNER-PROMPT.md`, plan `PARTNER-PLAN.md`; until a friend's pictures exist its collection bird stands in); whatever is missing is recoloured by `tools/make-art.py` from the Meadow chick, the canary, the phoenix and the cream egg. Prompt in `CODEX-STORY-PROMPT.md`, plan for the other villains in `STORY-PLAN.md`.
 
 ## Journey (level mode, the main PLAY button)
 64 hand-made levels in `utils/Levels.js`, eight to each of the eight worlds, the same on every attempt. A new player starts straight in level 1; Endless and Daily sit beside it, and only Endless sends the score to YouTube.
@@ -105,7 +107,7 @@ The play column is always 720x1280, so throws and difficulty are the same everyw
 Keyboard: hold Space to charge, Left/Right pick a choice nest, Esc pauses, Enter resumes; arrows move between buttons with a visible ring; D daily run, E change egg. Hints say "click" or "tap" to match what is being used.
 
 ## Bird collection
-Nests landed across all runs hatch 12 birds (5, 15, 30, 50, 75, 105, 140, 180, 230, 290, 360, 450). Shown on the Birds screen (silhouettes until hatched) and on the results ("NEXT BIRD IN n NESTS"). A hatched bird can be chosen there as a companion that perches by your nest.
+13 birds. Nests landed across all runs hatch eight of them (15, 30, 50, 75, 105, 230, 360, 450); the five friends are yours once their stolen egg is home (levels 4, 12, 28, 44, 60). A save from before the friends keeps those it had by nest count then (Robin 5, Puffin 140, Kingfisher 180, Jay 290; stored as `kf`). Shown on the Birds screen, four to a row (silhouettes until hatched; a friend not yet freed behind bars, with the world it waits in), and on the results ("NEXT BIRD IN n NESTS"). An owned bird can be chosen there as a companion that perches by your nest.
 
 ## Daily goals
 Three goals a day, the same for everyone (seeded by the date): perfect tosses, nests, stage, score, combo, getting past the owl. Each finished goal adds 3 nests toward the next bird. Shown on Home, the Daily screen and the results; `utils/Goals.js`.
