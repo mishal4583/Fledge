@@ -25,6 +25,7 @@ export default class BootScene extends Phaser.Scene {
       this.registry.set('lazyArt', files.filter((f) => !now(f)));
     });
     this.load.json('art', 'assets/manifest.json');
+    this.load.json('fx', 'assets/fx.json'); // what moves in each painting (tools/fxart.py)
   }
 
   create() {

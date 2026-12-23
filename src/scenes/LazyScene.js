@@ -26,7 +26,7 @@ export default class LazyScene extends Phaser.Scene {
     const rank = ({ key }) => {
       if (story.has(key)) return -1;
       const k = [at, at + 1, dailyStartWorld(dayNumber())].findIndex((w) => WORLDS[w] && (key.startsWith(villainOf(w).id + '_') || (friendOf(w) && key.startsWith(friendOf(w).id + '_')) || new RegExp(`_${WORLDS[w].id}(_|[A-Z]|$)`).test(key) || (w === WORLDS.length - 1 && /hero|_magic/.test(key)))); // the egg's own family waits in the last one
-      return k < 0 ? 3 : k;
+      return (k < 0 ? 3 : k) + (key.startsWith('fx_') ? 4 : 0); // the paintings' moving parts are only dressing: after everything else
     };
     this.batch = this.wanted().sort((a, b) => rank(a) - rank(b));
     markAsked(this.batch.filter((f) => !f.over).map((f) => f.key));

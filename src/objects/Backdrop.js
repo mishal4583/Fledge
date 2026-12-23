@@ -1,11 +1,12 @@
 import { GAME_W } from '../utils/Constants.js';
 import { view, showsSides } from '../utils/Layout.js';
 import { pickTex } from '../utils/Worlds.js';
+import SkyFx from './SkyFx.js';
 
 // The sky behind everything, sized to whatever shape the screen is, and on wide screens the two pillars
 // (tree trunks, rock walls) that frame the play column and hold the perches.
 // A painted wide sky (bgw_<world>) is used when there is one; otherwise the portrait sky is repeated in
-// mirror image to each side.
+// mirror image to each side. What moves in a painting (water, lava, clouds...) is laid over it by SkyFx.
 const PILLAR_W = 200;
 const PILLAR_IN = 30;  // how far a pillar picture reaches into the play column
 // a day sky shaded for a time of day, until its own painting has come: tint top-left, top-right, bottom-left, bottom-right
@@ -16,6 +17,7 @@ export default class Backdrop {
     this.scene = scene;
     this.skies = [0, 0.5].map((depth) => scene.add.container(0, 0).setScrollFactor(0).setDepth(depth));
     this.skies[1].setAlpha(0);
+    this.fx = new SkyFx(scene);
     // above the perches (4.5), so a perch grows out of its trunk; below the nests (5)
     this.pillars = !pillars ? [] : [0, 1].map((i) => scene.add.tileSprite(0, 0, PILLAR_W, view.h, 'pillar')
       .setOrigin(0, 0).setScrollFactor(0).setDepth(pillarDepth).setFlipX(i === 1));
@@ -35,7 +37,7 @@ export default class Backdrop {
 
   // Fill one layer so it covers the view, standing on the bottom edge.
   paint(layer, [key, wide]) {
-    layer.removeAll(true);
+    this.empty(layer);
     const src = this.scene.textures.get(key).getSourceImage();
     const k = Math.max(view.h / src.height, wide ? view.w / src.width : 0);
     const step = src.width * k;
@@ -44,8 +46,16 @@ export default class Backdrop {
       // mirrored repeats join without a seam
       const pic = this.scene.add.image(view.w / 2 + i * step, view.h, key).setOrigin(0.5, 1).setScale(k).setFlipX(i % 2 !== 0);
       const shade = this.hour && !key.endsWith('_' + this.hour) ? HOURS[this.hour] : null;
+      pic.isPic = true;
       layer.add(shade ? pic.setTint(...shade) : pic);
     }
+    this.fx.lay(layer, layer.list.filter((o) => o.isPic), key);
+    this.fxWaiting = this.fx.waiting(key);
+  }
+
+  empty(layer) {
+    this.fx.clear(layer);
+    layer.removeAll(true);
   }
 
   setWorld(world, fade = false) {
@@ -62,7 +72,7 @@ export default class Backdrop {
     this.paint(above, next);
     this.scene.tweens.add({
       targets: above, alpha: 1, duration: 1400,
-      onComplete: () => { this.paint(below, next); above.setAlpha(0).removeAll(true); },
+      onComplete: () => { this.paint(below, next); this.empty(above.setAlpha(0)); },
     });
   }
 
@@ -73,12 +83,13 @@ export default class Backdrop {
     // (a tile sprite renames its texture internally, so what was asked for is remembered here)
     const pillarChanged = this.pillars.length && this.pillarKey !== this.pillarArt()[0];
     if (pillarChanged || this.wanted()[0] !== this.showing[0]) this.setWorld(this.world);
+    else if (this.fxWaiting && !this.fx.waiting(this.showing[0])) this.paint(this.skies[0], this.showing); // its moving parts have come
   }
 
   layout() {
     const [below, above] = this.skies;
     this.scene.tweens.killTweensOf(above);
-    above.setAlpha(0).removeAll(true);
+    this.empty(above.setAlpha(0));
     this.showing = this.wanted();
     this.paint(below, this.showing);
     this.dressPillars();
