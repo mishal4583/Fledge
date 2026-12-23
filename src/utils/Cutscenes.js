@@ -10,35 +10,37 @@
 //   column the backdrop is tall: on a wide screen it is not stretched to the full width
 //   cast   who is in it (positions and sizes as parts of the backdrop, sizes of its height), drawn in this order:
 //            { k: [keys], x, y, h, flip, at: shown from, to: [x, y, ms, ease, delay], swap: [ms, keys], fade: [ms, alpha],
-//              act, loot, glow: ms, trail }
+//              act, loot, glow: ms, trail, tint, alpha }
 //          act: bob, hop, sob, shake, laugh, tumble, peek, sway, spin
 //          loot: the stolen egg (and friend) in his cage, drawn while he has his carrying picture; inside: in this cage
 //   fx     world weather and effects: rain, snow, embers, leaves, dust, mist, fireflies, motes, wind, speed, dark,
-//          light, vignette
+//          light, vignette, eyes (opening for the first time)
 //   flash, shake  at these ms;   sound  [[ms, name], ...] (AudioManager)
-//   think  { x, y, icons: [[keys, tall, dx, dy]], at, ms }   title  words of the title (no other words anywhere)
+//   think  { x, y, icons: [[keys, tall, dx, dy]], at, ms }   title  words of the title
+//   say    a line of narration (at most nine words), only where the pictures cannot say it (story v2)
 import { WORLDS } from './Worlds.js';
 import { villainOf } from './Villains.js';
-import { PER_WORLD } from './Levels.js';
+import { LEVELS, firstOf, lastOf, halfOf } from './Levels.js';
 import { Save } from './SaveStore.js';
 import { friendOf, friendsFreed } from './Story.js';
 
-const LAST = WORLDS.length - 1, HALF = PER_WORLD / 2;
-const first = (w) => w * PER_WORLD;
+const LAST = WORLDS.length - 1;
+const first = (w) => firstOf(w);
 
 // Every scene, in story order. `n` is where it is kept in the save: never renumber.
 //   before: plays when this level is started, the first time    won: when it is won, before the family scene
 //   end: after the family scene of the very last level
 export const SCENES = [{ id: 'open', n: 0, world: 0, before: 0, title: 'FLEDGE' }];
+// (n comes from the world's uid, so a world added later never takes another's numbers: new worlds take n from 42 on)
+const nOf = (i, k) => (WORLDS[i].uid < 8 ? WORLDS[i].uid * 5 + k : 42 + (WORLDS[i].uid - 8) * 5 + k - 1);
 WORLDS.forEach((w, i) => {
-  const b = i * 5;
-  if (i > 0) SCENES.push({ id: 'way' + (i - 1), n: 5 + (i - 1) * 5, world: i - 1, before: first(i), title: 'THE WAY AHEAD' });
-  SCENES.push({ id: 'thief' + i, n: b + 1, world: i, before: i === 0 ? 1 : first(i), title: i === LAST ? 'THE DARK' : 'THE THIEF' });
-  SCENES.push({ id: 'other' + i, n: b + 2, world: i, before: first(i) + HALF, title: i === LAST ? 'STOLEN LIGHT' : 'THE OTHER EGG' });
-  SCENES.push({ id: 'showdown' + i, n: b + 3, world: i, before: first(i) + PER_WORLD - 1, title: 'SHOWDOWN' });
-  SCENES.push({ id: 'beaten' + i, n: b + 4, world: i, won: first(i) + PER_WORLD - 1, title: i === LAST ? 'THE MASK FALLS' : 'BEATEN!' });
+  if (i > 0) SCENES.push({ id: 'way' + (i - 1), n: nOf(i - 1, 5), world: i - 1, before: first(i), title: 'THE WAY AHEAD' });
+  SCENES.push({ id: 'thief' + i, n: nOf(i, 1), world: i, before: i === 0 ? 1 : first(i), title: i === LAST ? 'THE DARK' : 'THE THIEF' });
+  SCENES.push({ id: 'other' + i, n: nOf(i, 2), world: i, before: first(i) + halfOf(i), title: i === LAST ? 'STOLEN LIGHT' : 'THE OTHER EGG' });
+  SCENES.push({ id: 'showdown' + i, n: nOf(i, 3), world: i, before: lastOf(i), title: 'SHOWDOWN' });
+  SCENES.push({ id: 'beaten' + i, n: nOf(i, 4), world: i, won: lastOf(i), title: i === LAST ? 'THE MASK FALLS' : 'BEATEN!' });
 });
-SCENES.push({ id: 'end', n: 41, world: LAST, end: first(LAST) + PER_WORLD - 1, title: 'THE END' });
+SCENES.push({ id: 'end', n: 41, world: LAST, end: lastOf(LAST), title: 'THE END' });
 // (the scenes of a world, for the storybook: its way ahead is its last)
 export const scenesOf = (w) => SCENES.filter((s) => s.world === w);
 export const sceneById = (id) => SCENES.find((s) => s.id === id);
@@ -107,6 +109,86 @@ function thief(w) {
   ];
 }
 
+// ---- story v2 (FLEDGE-CAMPAIGN-PLAN.md section 3): what each world tells about who the egg is ----
+// He has no memories. Each world adds a clue; the last shows who he is.
+const WATERFALL = 1, DESERT = 2, ICE = 3, VOLCANO = 4, AUTUMN = 5, STORM = 6;
+const sleeping = (w, second) => [lost(w, second)[0] + '_sleep', ...lost(w, second)];
+
+// Gulp's lair: a picture of a glowing egg on the wall
+const wanted = (w) => ({
+  bg: lairBg(w), ms: 3200, cam: [[0.5, 0.42, 1.45], [0.5, 0.46, 1.2]], fx: [WEATHER[at(w)], 'vignette'], sound: [[1400, 'golden']],
+  say: 'Someone was searching for an egg that glows.',
+  cast: [
+    { k: ['wanted_egg'], x: 0.5, y: 0.43, h: 0.27, act: 'sway' },
+    { k: egg('gasp'), x: 0.41, y: 0.68, h: 0.13, act: 'peek', glow: 1400 },
+  ],
+});
+// the Volcano: Sizzle holds the picture up beside him, and it matches
+const caught = (w) => ({
+  bg: lairBg(w), ms: 3300, cam: [[0.5, 0.5, 1.15], [0.48, 0.5, 1.3]], fx: [WEATHER[at(w)], 'vignette'], shake: [300], sound: [[300, 'danger'], [1500, 'golden']],
+  say: 'It was not eggs they wanted. It was him.',
+  cast: [
+    { k: pose(w, 'lunge'), x: 0.57, y: 0.46, h: 0.44, act: 'laugh' },
+    { k: ['wanted_egg'], x: 0.47, y: 0.43, h: 0.2, at: 600, act: 'sway' },
+    { k: egg('gasp'), x: 0.44, y: 0.76, h: 0.14, act: 'peek', glow: 1500 },
+  ],
+});
+// the Desert: the thief gone, a dark feather drifts down from where a shadow was waiting
+const darkFeather = (w) => ({
+  bg: lairBg(w), ms: 3200, cam: [[0.5, 0.45, 1.15], [0.5, 0.56, 1.3]], fx: [WEATHER[at(w)], 'dark'], sound: [[200, 'whoosh']],
+  say: 'The thieves were not working alone.',
+  cast: [
+    { k: ['dark_feather'], x: 0.56, y: 0.02, h: 0.2, to: [0.5, 0.6, 2600, 'Sine.easeOut'], act: 'sway' },
+    { k: egg('gasp'), x: 0.42, y: 0.8, h: 0.14, act: 'peek' },
+  ],
+});
+// the Ice Land: in the ice, the mark on his shell; and Grumble gives the frozen egg back himself
+const mark = (w) => ({
+  bg: nestBg(w), ms: 3300, cam: [[0.5, 0.6, 1.55], [0.5, 0.6, 1.8]], fx: [WEATHER[at(w)], 'vignette'], sound: [[1000, 'golden']],
+  say: 'In the ice: a mark he had never seen.',
+  cast: [
+    { k: egg('brave'), x: 0.5, y: 0.6, h: 0.2 },
+    { k: ['crown_mark'], x: 0.5, y: 0.6, h: 0.045, at: 1000, alpha: 0.8, glow: 1000 },
+  ],
+});
+const kind = (w) => ({
+  bg: lairBg(w), ms: 3400, cam: [[0.5, 0.5, 1.1], [0.5, 0.52, 1.2]], fx: [WEATHER[at(w)], 'light'], sound: [[300, 'golden']],
+  say: 'Not every big beast is a bad one.',
+  cast: [
+    { k: ['grumble_help', ...pose(w, 'fly')], x: 0.54, y: 0.5, h: 0.44, act: 'bob' },
+    { k: egg('brave'), x: 0.4, y: 0.8, h: 0.14, swap: [1600, ['eggHappy', 'egg']], act: 'hop' },
+  ],
+});
+// Autumn: Snatch dressed up as a royal parent, by two little eggs that will not wake
+const trick = (w) => ({
+  bg: nestBg(w), ms: 3600, cam: [[0.5, 0.5, 1.15], [0.5, 0.52, 1.3]], fx: [WEATHER[at(w)]], sound: [[2000, 'fail']],
+  say: 'They looked like family... but the eggs slept on.',
+  cast: [
+    { k: ['snatch_disguise', ...pose(w, 'fly')], x: 0.57, y: 0.47, h: 0.36, act: 'bob' },
+    { k: sleeping(w), x: 0.46, y: 0.56, h: 0.07 },
+    { k: sleeping(w, true), x: 0.505, y: 0.565, h: 0.07 },
+    { k: egg('brave'), x: 0.37, y: 0.78, h: 0.13, to: [0.41, 0.63, 800, 'Back.easeOut', 600], swap: [2000, egg('gasp')] },
+  ],
+});
+// the Storm: the night he was taken, and the one who took him
+const murk = () => ({
+  bg: ['cin_open2'], ms: 3300, cam: [[0.5, 0.42, 1.1], [0.5, 0.5, 1.0]], fx: ['rain', 'dark', 'vignette'], flash: [900], shake: [900], sound: [[900, 'thunder']],
+  say: 'The one who took him that stormy night.',
+  cast: [{ k: pose(LAST, 'fly'), x: 0.7, y: 0.16, h: 0.32, tint: 0x0a0816, alpha: 0.9, to: [0.3, 0.12, 3200, 'Sine.easeInOut'], act: 'bob' }], // over their heads
+});
+// the Magic Forest: every egg he woke comes to stand by him
+const helpers = (w) => ({
+  bg: nestBg(w), ms: 3600, cam: [[0.5, 0.52, 1.0], [0.5, 0.56, 1.15]], fx: ['fireflies', 'motes'], sound: [[300, 'golden'], [1400, 'lucky']],
+  say: 'Every egg he had woken came to help.',
+  cast: [
+    ...WORLDS.slice(0, LAST).map((x, k) => ({ // round him in the nest, the far ones first
+      k: lost(k), x: k % 2 ? 1.0 : 0.0, y: 0.2 + (k % 3) * 0.2, h: 0.075, act: 'hop',
+      to: [0.4 + (k * 0.2) / (LAST - 1), 0.55 + (k % 2) * 0.03, 1200, 'Back.easeOut', 200 + k * 160],
+    })),
+    { k: egg('brave'), x: 0.5, y: 0.6, h: 0.14, glow: 1600 },
+  ],
+});
+
 function other(w) {
   const v = villainOf(w), sky = WEATHER[at(w)];
   if (w === LAST) { // the friends sit round the last lights, and he swallows them
@@ -153,6 +235,7 @@ function other(w) {
         { k: egg('gasp'), x: 0.42, y: 0.8, h: 0.14, swap: [1500, egg('brave')], act: 'peek', glow: 1700 },
       ],
     },
+    ...(w === ICE ? [mark(w)] : []),
   ];
 }
 
@@ -160,6 +243,7 @@ function showdown(w) {
   const v = villainOf(w), sky = WEATHER[at(w)];
   const hung = w === LAST ? [] : [{ k: [v.holder], x: 0.62, y: 0.24, h: 0.15, act: 'sway', loot: { egg: lost(w, true), inside: true } }];
   return [
+    ...(w === WATERFALL ? [wanted(w)] : w === AUTUMN ? [trick(w)] : w === LAST ? [helpers(w)] : []),
     {
       bg: lairBg(w), ms: 1900, cam: [[0.5, 0.5, 1.0], [0.52, 0.48, 1.08]], fx: [sky, 'vignette'], sound: [[300, 'danger']],
       cast: [...hung, { k: pose(w, 'fly'), x: 0.47, y: 0.5, h: 0.44, act: 'bob' }],
@@ -168,6 +252,7 @@ function showdown(w) {
       bg: lairBg(w), ms: 1300, cam: [[0.46, 0.58, 1.15], [0.45, 0.6, 1.22]], fx: [sky, 'vignette'],
       cast: [...hung, { k: pose(w, 'fly'), x: 0.49, y: 0.47, h: 0.44, act: 'bob' }, { k: egg('brave'), x: 0.3, y: 0.8, h: 0.15, to: [0.41, 0.8, 500, 'Back.easeOut'] }],
     },
+    ...(w === VOLCANO ? [caught(w)] : []),
     { // close on his face: he roars
       bg: lairBg(w), ms: 1500, cam: [[0.47, 0.42, 1.6], [0.47, 0.4, 2.0]], fx: [sky, 'vignette'], shake: [150], flash: [150], title: 'SHOWDOWN',
       sound: [[150, 'thunder']],
@@ -181,6 +266,10 @@ function beaten(w) {
     return [
       { bg: ['cin_end1', 'cin_lair_night', 'bg_night'], ms: 3200, cam: [[0.5, 0.5, 1.15], [0.47, 0.55, 1.3]], fx: ['motes', 'vignette'], title: 'THE MASK FALLS', sound: [[400, 'fail']] },
       { bg: ['cin_end2', 'cin_nest_night', 'bg_night'], ms: 3000, cam: [[0.3, 0.5, 1.0], [0.7, 0.5, 1.0]], fx: ['light', 'motes', 'fireflies'], sound: [[200, 'golden'], [1500, 'golden']] },
+      { // the reveal: the King and Queen on their glowing nest, looking down at him
+        bg: ['cin_royal'], ms: 4200, cam: [[0.5, 0.58, 1.25], [0.5, 0.5, 1.0]], fx: ['light', 'motes', 'fireflies'], sound: [[300, 'golden'], [1800, 'lucky']],
+        say: 'The King and Queen. His mother and father.',
+        cast: [{ k: egg('brave'), x: 0.5, y: 0.6, h: 0.13, glow: 900, act: 'hop' }] }, // in the glowing nest they look down at
       { bg: ['cin_end3', 'cin_open1'], ms: 3200, cam: [[0.5, 0.55, 1.25], [0.5, 0.5, 1.05]], fx: ['motes'], sound: [[600, 'hatch']],
         think: { x: 0.5, y: 0.2, at: 1200, ms: 1600, icons: [[[HEART], 70, -40, 0], [[HEART], 56, 40, -10]] } },
     ];
@@ -194,7 +283,7 @@ function beaten(w) {
         { k: pose(w, 'hit'), x: 0.47, y: 0.5, h: 0.44, act: 'shake' },
       ],
     },
-    { // and away he goes; the cage drops and opens
+    w === ICE ? kind(w) : { // and away he goes; the cage drops and opens (Grumble gives it back himself)
       bg: lairBg(w), ms: 2400, cam: [[0.5, 0.5, 1.05], [0.5, 0.52, 1.0]], fx: [sky], sound: [[100, 'whoosh'], [900, 'crack'], [1100, 'golden']],
       cast: [
         { k: pose(w, 'beaten'), x: 0.47, y: 0.5, h: 0.44, to: [0.05, 0.1, 1600, 'Quad.easeIn'], act: 'tumble' },
@@ -203,6 +292,7 @@ function beaten(w) {
         { k: egg('brave'), x: 0.41, y: 0.8, h: 0.14, swap: [1100, ['eggHappy', 'egg']], act: 'hop' },
       ],
     },
+    ...(w === DESERT ? [darkFeather(w)] : w === STORM ? [murk()] : []),
   ];
 }
 
@@ -221,15 +311,20 @@ function way(w) {
 }
 
 const SHOTS = {
+  // Story v2: no parents, no past. Darkness, his eyes open, he is alone in a Meadow nest with a golden feather.
+  // (The old opening's pictures are kept for later: the storm for the Storm, the royal family for the very end.)
   open: () => [
-    { bg: ['cin_open1'], ms: 3000, cam: [[0.5, 0.5, 1.0], [0.5, 0.56, 1.15]], fx: ['motes', 'fireflies'], title: 'FLEDGE', logo: true },
-    { bg: ['cin_open2'], ms: 2600, cam: [[0.5, 0.42, 1.1], [0.5, 0.5, 1.0]], fx: ['dark', 'wind', 'vignette'], shake: [900], sound: [[200, 'whoosh'], [900, 'thunder']] },
-    { bg: ['cin_open3'], ms: 2700, column: true, cam: [[0.5, 0.0, 1.0], [0.5, 1.0, 1.0]], fx: ['speed'], sound: [[100, 'whoosh'], [1300, 'whoosh']] },
-    { bg: ['cin_open4'], ms: 2800, cam: [[0.5, 0.58, 1.3], [0.5, 0.5, 1.05]], fx: ['fireflies'], sound: [[100, 'land']],
-      think: { x: 0.57, y: 0.27, at: 900, ms: 1700, icons: [[['parent_magic', 'bird11'], 92, -34, 6], [['parent_magic', 'bird11'], 80, 30, 10], [[HEART], 36, 0, -40]] } },
+    { bg: ['cin_open4'], ms: 3200, cam: [[0.5, 0.58, 1.35], [0.5, 0.56, 1.2]], fx: ['eyes', 'fireflies'], title: 'FLEDGE', logo: true, sound: [[1300, 'land']],
+      say: 'Far away, a little egg woke up. All alone.' },
+    { bg: ['cin_open4'], ms: 3000, cam: [[0.5, 0.56, 1.2], [0.5, 0.52, 1.05]], fx: ['fireflies'], sound: [[1800, 'golden']],
+      say: 'Who was he? Where had he come from?',
+      cast: [{ k: ['feather_gold'], x: 0.6, y: 0.12, h: 0.07, to: [0.57, 0.62, 2200, 'Sine.easeOut'], act: 'sway' }],
+      think: { x: 0.6, y: 0.4, at: 700, ms: 1900, icons: [[['st_ask'], 86, 0, 0]] } },
   ],
   end: () => [
-    { bg: ['cin_end4', 'cin_end3'], ms: 4200, cam: [[0.25, 0.5, 1.0], [0.75, 0.5, 1.0]], fx: ['motes', 'fireflies'], sound: [[200, 'golden']] },
+    { bg: ['cin_end4', 'cin_end3'], ms: 4200, cam: [[0.25, 0.5, 1.0], [0.75, 0.5, 1.0]], fx: ['motes', 'fireflies'], sound: [[200, 'golden']],
+      say: 'The light was home. And so was he.' },
+    { bg: ['cin_open1'], ms: 3400, cam: [[0.5, 0.56, 1.15], [0.5, 0.5, 1.0]], fx: ['motes', 'fireflies'], sound: [[300, 'lucky']] },
     { bg: ['cin_end4', 'cin_end3'], ms: 4600, cam: [[0.5, 0.5, 1.0], [0.5, 0.5, 0.94]], fx: ['motes', 'roll'], title: 'THE END', sound: [[200, 'lucky']] },
   ],
 };
@@ -252,5 +347,38 @@ export function keysOf(id) {
 }
 // for the level the player is going to next
 export const keysFor = (i) => ['before', 'won', 'end'].flatMap((kind) => due(kind, i)).flatMap(keysOf);
+
+// Pictures only a story scene shows. Decoded they are big (all of them together: some 250 MB), so they are
+// fetched for the scenes about to play and let go after: the next level's scenes are kept, and fetched ahead.
+export const storyOnly = (key) => /^(cin_|act_|cry_|mem_)|_(carry|beaten)$/.test(key); // (memories: fetched by the level page)
+export const keysAhead = () => keysFor(Save.nextLevel(LEVELS.length));
+// (never one a running screen is showing: the level page's memory picture can be one of these)
+const shown = (scene) => {
+  const all = (list) => list.flatMap((o) => [o, ...(o.list ? all(o.list) : [])]);
+  return scene.scene.manager.getScenes(false).filter((sc) => sc.sys.isActive() || sc.sys.isPaused()).flatMap((sc) => all(sc.children.list)).map((o) => o.texture?.key).filter(Boolean);
+};
+export function freeStory(scene, keep = []) {
+  const k = new Set([...keysAhead(), ...keep, ...shown(scene)]);
+  scene.textures.getTextureKeys().filter((t) => storyOnly(t) && !k.has(t)).forEach((t) => scene.textures.remove(t));
+}
+// fetch what is not here yet (and not on its way already in the background loader)
+// Pictures asked for and not arrived yet, with when: a scene left in the middle of loading still finishes its files
+// (its loader's lists are emptied, its downloads are not), so a second ask would add the same picture twice.
+const asked = new Map();
+let watching = false;
+export const loadingKeys = (scene) => {
+  if (!watching) { watching = true; scene.textures.on('addtexture', (k) => asked.delete(k)); }
+  const now = Date.now();
+  return new Set([...asked].filter(([k, t]) => now - t < 30000 && !scene.textures.exists(k)).map(([k]) => k)); // (one lost on the way is asked again later)
+};
+export const markAsked = (keys) => { const now = Date.now(); keys.forEach((k) => asked.set(k, now)); };
+export function fetchStory(scene, keys) {
+  const coming = loadingKeys(scene);
+  const files = new Map((scene.registry.get('lazyArt') || []).map((f) => [f.key, f.file]));
+  const want = keys.filter((k) => !scene.textures.exists(k) && !coming.has(k) && files.has(k));
+  markAsked(want);
+  want.forEach((k) => scene.load.image(k, 'assets/' + files.get(k)));
+  scene.load.start();
+}
 // the credits at the very end
 export const ROLL = WORLDS.map((w, i) => w.name + '  ·  ' + villainOf(i).name);

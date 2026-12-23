@@ -2,6 +2,7 @@
 import { GAME_W, STAGE_NESTS } from '../utils/Constants.js';
 import { WORLDS } from '../utils/Worlds.js';
 import { Save } from '../utils/SaveStore.js';
+import { memoryDone } from '../utils/Story.js';
 import { label, panel, button, icon, scenery, tappable, GOLD, INK } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -52,6 +53,10 @@ export default class MapScene extends ScreenScene {
         if (view) pic.setTint(0x78867c);
         node.add(this.add.image(0, -22, icon(this, 'lock')).setScale(0.7));
       }
+      if (memoryDone(i) && this.have('crown_mark')) { // every feather of the world: its memory is whole, and it is crowned
+        const k = this.add.image(0, -100, 'crown_mark');
+        node.add(k.setScale(50 / k.height));
+      }
       panel(this, node, 0, 48, 206, 52, 'paper', { radius: 22 });
       node.add(label(this, 0, 48, w.name, 28, INK));
       const show = () => { this.audio.init(); this.audio.pop(); this.card(i); };
@@ -95,7 +100,7 @@ export default class MapScene extends ScreenScene {
         c.add(beast);
       }
       c.add(label(this, 360, 796, w.threat.hint, 30, INK, { wordWrap: { width: 540 } }));
-      const best = Save.worldNests[i] || 0;
+      const best = Save.bestNests(i);
       c.add(label(this, 360, 854, best ? 'BEST HERE  ' + Math.min(best, STAGE_NESTS) + ' OF ' + STAGE_NESTS + ' NESTS' : 'REACHED', 30, INK));
     } else {
       c.add(this.add.image(360, 700, icon(this, 'lock')).setScale(1.3));

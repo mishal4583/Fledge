@@ -44,6 +44,13 @@ export default class Egg extends Phaser.GameObjects.Image {
     this.skinTint = tint;
     this.refresh();
   }
+  // the glow (three perfects in a row): soft light around it until the next landing
+  setGlowing(g) {
+    this.glowing = g;
+    this.refresh();
+    if (g) this.scene.tweens.add({ targets: this.halo, scale: { from: 4.2, to: 6.4 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    else { this.scene.tweens.killTweensOf(this.halo); this.halo.setScale(5.6); }
+  }
   setGolden(g) {
     this.golden = g;
     this.refresh();
@@ -51,7 +58,7 @@ export default class Egg extends Phaser.GameObjects.Image {
   }
   refresh() {
     this.showMood(this.mood);
-    const glow = this.golden ? 0xffd24a : this.shellHalo;
+    const glow = this.golden ? 0xffd24a : this.glowing ? 0xfff0a0 : this.shellHalo;
     this.halo.setVisible(glow !== null);
     if (glow !== null) {
       // added light lifts a dark shell off a dark nest; gold is painted normally so it stays gold on a bright sky

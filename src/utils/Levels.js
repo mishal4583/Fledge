@@ -1,4 +1,5 @@
-// Journey mode: hand-made levels, eight to a world. Every level is the same on every attempt.
+// Journey mode: hand-made levels, from four in the first world to eight in the last (SIZES below). Every level is the
+// same on every attempt.
 //
 // A level is a chain of hops from the starting nest; the last nest is "home". Each hop is
 // hop(x, gap, extras): the nest's centre across the column and how far above the one before it sits.
@@ -20,14 +21,18 @@
 //   portal: (with spring, and like it) a wreath: in at one, out of another above the next nest     snow: a snowball off a ledge, at this speed
 //   acorn: boss levels: a perfect here hits the thief     net, tongue, shot: boss levels: what he throws across, at this speed
 // And for a whole level: chase { speed, push, from, dash } (dash: he dawdles and races in turns), flood { speed, from, rider } (rising water; rider: the thief sits on it),
-// boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws). Who the thief is: utils/Villains.js.
+// boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws),
+// and the small scripted moments of objects/Moments.js: wake, steal, drip, lick. Who the thief is: utils/Villains.js.
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
 //
-// Each world is a wave: 1 shows the new thing, 2–3 practise it, 4 mixes, 5 is a breather, 6–7 are the
-// hardest and 8 is the flock level: longer, with the world's creature.
+// Each world is a wave: it shows its new thing, practises it, mixes, has a breather, gets hardest, and ends with
+// the thief. The throws a level asks for only ever go up, from 8 at the first to 20 at the last (see fit below).
 import { featherSpot, highSpot, POWER_CENTER } from './Throw.js';
+import { WORLDS } from './Worlds.js';
 
-export const PER_WORLD = 8;
+// A level's id (uid of its world * ID_STRIDE + its step) is how saves know it: it never changes when a world is
+// added before it. No world may have more levels than this.
+export const ID_STRIDE = 8;
 export const START = { x: 360, y: 600 };
 const HOME_SCALE = 1.15;
 const FEATHER_SCALE = 1.3;
@@ -46,60 +51,48 @@ const bubble = (speed) => ({ bubble: speed }), tongue = (speed) => ({ tongue: sp
 export const FLUTTER_FROM = 5; // level index from which a tap in the air flutters
 const SPOTS = [0.51, 0.66, 0.44, 0.74, 0.57, 0.7, 0.42, 0.62, 0.76, 0.48];
 
+// The first update (FLEDGE-CAMPAIGN-PLAN.md section 2): the Meadow is short and wide-open, one new thing a level,
+// with Pinch in every one of them; the Waterfall's five follow, and the throws only ever go up.
 const MEADOW = [
-  level(2, 1.1, [hop(200, 250), hop(500, 260), hop(340, 250, F), hop(530, 260), hop(330, 260, GOLD), hop(160, 260), hop(400, 270), hop(230, 260)],
-    'Carry the little egg home!'),
-  level(3, 1.08, [hop(530, 260), hop(280, 260), hop(460, 260, F), hop(190, 260, GOLD), hop(450, 260), hop(220, 260), hop(480, 260, GOLD), hop(310, 260)],
-    'Golden egg: a perfect counts twice', { chase: { speed: 125, push: 90, from: 2 } }),
-  level(3, 1.06, [hop(190, 260), hop(480, 260, at(0.66)), hop(310, 260, { ...at(0.58), ...F }), hop(530, 270, at(0.42)), hop(260, 270, at(0.72)),
-    hop(470, 270, { ...at(0.46), ...GOLD }), hop(200, 270, at(0.64)), hop(500, 270, at(0.76)), hop(330, 260, at(0.5))],
-    'The gold spot moves!\nLook before you let go', { teach: true }),
-  level(3, 1.12, [hop(530, 260, hive(1.7)), hop(240, 270), hop(500, 270, hive(1.8)), hop(220, 270), hop(400, 260, F), hop(170, 270),
-    hop(470, 270, GOLD), hop(230, 270), hop(510, 270, hive(1.9)), hop(330, 270)],
-    'Beehive! Throw when\nit swings away', { teach: true }),
-  level(4, 1.04, [hop(220, 260, SPRING), hop(480, 440), hop(250, 270, GOLD), hop(520, 280, SPRING), hop(260, 460), hop(430, 260, F),
-    hop(190, 290, GOLD), hop(460, 280, hive(1.9)), hop(220, 280, SPRING), hop(500, 480), hop(330, 260, GOLD), hop(170, 270)],
-    'Land on a mushroom:\nit throws you higher!', { teach: true }),
-  level(3, 1.07, [hop(200, 270), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, hive(1.9)), hop(500, 280), hop(250, 280, owl(1.2)), hop(520, 280, GOLD),
-    hop(280, 280, hive(2.1)), hop(490, 280), hop(200, 280, owl(1.4)), hop(470, 280), hop(260, 270)],
-    ['New: tap in the air\nto flutter!', 'New: click or SPACE in\nthe air to flutter!'], { teach: true }),
-  level(4, 0.89, [hop(520, 260, HONEY), hop(240, 260), hop(480, 260, HONEY), hop(220, 270), hop(410, 260, F), hop(190, 260, { ...GOLD, ...HONEY }), hop(470, 270),
-    hop(220, 260, SPRING), hop(500, 450), hop(240, 260, HONEY), hop(490, 270, GOLD), hop(300, 260)],
-    'Honey is sticky! Let go\nonce to pull free', { teach: true, misses: 2, chase: { speed: 170, push: 80, from: 1 } }),
-  level(5, 1.06, [hop(200, 260, ACORN), hop(480, 270, net(1)), hop(260, 260, F), hop(500, 270, { ...ACORN, ...net(1) }), hop(230, 270, hive(2.4)),
-    hop(470, 270, { ...ACORN, ...net(1.1) }), hop(210, 270), hop(450, 270, { ...ACORN, ...net(1.1) }), hop(190, 270, hive(2.6)), hop(440, 270, { ...ACORN, ...net(1.2) }),
-    hop(260, 270), hop(480, 260)],
-    'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 2, boss: { hits: 3, loop: 3 } }),
+  // morning: forgiving first throws; the freed egg wakes up
+  level(2, 1.26, [hop(220, 240), hop(480, 250), hop(280, 250), hop(470, 255, F), hop(250, 255), hop(480, 260), hop(240, 260), hop(470, 260)],
+    'Carry the little egg home!', { hour: 'morning', wake: 3 }),
+  // noon: the first chase, and the first family
+  level(2, 1.16, [hop(520, 250), hop(270, 255), hop(490, 260, F), hop(230, 260, GOLD), hop(480, 260), hop(240, 260), hop(490, 260, GOLD), hop(320, 260)],
+    'Golden egg: a perfect counts twice', { chase: { speed: 112, push: 95, from: 2 } }),
+  // sunset: beehives, and Pinch snatches the feather: the star nest of the hop after it wins it back
+  level(3, 1.1, [hop(200, 260), hop(500, 265, hive(1.6)), hop(240, 270), hop(480, 265, hive(1.7)), hop(300, 260, F), hop(530, 270, { ...GOLD, ...pick(130) }),
+    hop(290, 270, hive(1.8)), hop(460, 265)],
+    'Beehive! Throw when\nit swings away', { teach: true, hour: 'sunset', steal: 5 }),
+  // night: Pinch fights over his own cage. Four throws to reach him, then perfects throw acorns
+  level(4, 1.1, [hop(200, 260), hop(480, 260), hop(250, 260, GOLD), hop(440, 265, F), hop(250, 265, ACORN), hop(480, 270, { ...ACORN, ...net(0.9) }),
+    hop(230, 270, { ...ACORN, ...net(1) }), hop(460, 260)],
+    'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 2, hour: 'night', boss: { hits: 3, loop: 5 } }),
 ];
 
 const swirl = (speed) => ({ swirl: speed }), shot = (speed) => ({ shot: speed }), fake = (x) => ({ fake: x }), FROST = { frost: true };
 const bolt = (every) => ({ bolt: every }), snow = (speed) => ({ snow: speed }), PORTAL = { spring: true, portal: true };
 const RISING = (speed, from, rider = true) => ({ flood: { speed, from, rider } });
 const WATERFALL = [
-  level(3, 1.08, [hop(200, 260), hop(460, 270, move(60, 1)), hop(220, 260), hop(420, 270, F), hop(170, 270, move(70, 1.1)), hop(430, 270, GOLD),
-    hop(200, 250), hop(490, 280, move(80, 1.3)), hop(270, 270), hop(450, 280, move(80, 1.2)), hop(260, 260)],
-    'Some nests move now'),
-  level(3, 0.95, [hop(200, 260), hop(470, 270, bubble(2.1)), hop(280, 290), hop(490, 270), hop(270, 260, F), hop(480, 270, bubble(2.4)), hop(250, 290),
-    hop(510, 250), hop(260, 270, { ...GOLD, ...move(60, 1.2) }), hop(470, 270, bubble(2.7)), hop(290, 290)],
+  // arrival: bubbles
+  level(3, 1.08, [hop(200, 260), hop(470, 270, bubble(2)), hop(280, 290), hop(500, 260), hop(300, 260, F), hop(480, 270, bubble(2.2)), hop(250, 290), hop(460, 260)],
     'Jump into the bubble!', { teach: true }),
-  level(3, 0.98, [hop(200, 260), hop(460, 270), hop(230, 270, move(60, 1.1)), hop(500, 270), hop(290, 260, F), hop(520, 270), hop(270, 270, bubble(2.3)), hop(440, 290),
-    hop(200, 270, GOLD), hop(470, 280, move(70, 1.2)), hop(240, 270), hop(460, 270)],
-    'The water is rising!\nKeep going up', { teach: true, ...RISING(114, 2) }),
-  level(3, 1, [hop(200, 270), hop(490, 280, owl(1.4)), hop(250, 280), hop(480, 270, bubble(2.2)), hop(280, 290, GOLD), hop(510, 280, owl(1.5)), hop(300, 260, F),
-    hop(520, 280, move(80, 1.3)), hop(250, 280, owl(1.6)), hop(460, 270, bubble(2.4)), hop(250, 290), hop(480, 280, owl(1.6)), hop(270, 270)],
-    'Leaping fish! Throw\nwhen they dive', { teach: true }),
-  level(5, 1.14, [hop(210, 250, GOLD), hop(470, 260, bubble(1.9)), hop(260, 290, GOLD), hop(490, 260, SPRING), hop(220, 440), hop(400, 250, { ...GOLD, ...F }),
-    hop(200, 260, bubble(2)), hop(430, 290, bubble(2.1)), hop(220, 290, GOLD), hop(490, 260, SPRING), hop(230, 450), hop(430, 250)],
-    'Bubbles and gold'),
-  level(4, 0.99, [hop(530, 280, move(90, 1.5)), hop(220, 280, owl(1.6)), hop(480, 280, bubble(2.5)), hop(250, 290, move(70, 1.2)), hop(500, 280, hive(2.1)), hop(260, 280, GOLD),
-    hop(440, 260, F), hop(200, 280, owl(1.7)), hop(490, 280, bubble(2.6)), hop(240, 290, GOLD), hop(510, 250), hop(220, 280, owl(1.8)), hop(480, 280, move(90, 1.5)), hop(260, 270)],
-    'Fast water', { misses: 2 }),
-  level(4, 0.94, [hop(200, 270), hop(480, 280, move(70, 1.3)), hop(230, 270, GOLD), hop(490, 280, owl(1.6)), hop(260, 280), hop(440, 260, F), hop(210, 280, bubble(2.6)), hop(450, 290, { ...move(60, 1.2), ...GOLD }),
-    hop(220, 280, SPRING), hop(500, 460), hop(240, 280, owl(1.7)), hop(480, 280, GOLD), hop(210, 280, bubble(2.7)), hop(440, 290), hop(250, 270)],
-    'The rapids: do not stop!', { misses: 2, ...RISING(124, 1) }),
-  level(5, 1.05, [hop(200, 260, ACORN), hop(480, 270, tongue(1)), hop(250, 270, { ...ACORN, ...tongue(1) }), hop(430, 260, F), hop(200, 270, bubble(2.3)), hop(450, 290, ACORN),
-    hop(220, 270, tongue(1.1)), hop(490, 270, { ...ACORN, ...tongue(1.1) }), hop(260, 270), hop(470, 270, bubble(2.5)), hop(240, 290, ACORN), hop(480, 270, tongue(1.2)), hop(270, 270, { ...ACORN, ...tongue(1.2) }), hop(480, 260)],
-    'Perfect landings throw\nacorns at Gulp!', { teach: true, misses: 2, boss: { hits: 4, loop: 5 }, ...RISING(70, 1, false) }),
+  // a bubble ride up, and the flutter
+  level(3, 1.02, [hop(200, 260), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, bubble(2.2)), hop(470, 290), hop(240, 270, move(60, 1)),
+    hop(500, 270, GOLD), hop(260, 270, bubble(2.4)), hop(470, 290)],
+    ['New: tap in the air\nto flutter!', 'New: click or SPACE in\nthe air to flutter!'], { teach: true }),
+  // the first family of the Waterfall
+  level(4, 1, [hop(200, 270), hop(490, 280, owl(1.3)), hop(250, 280), hop(480, 270, bubble(2.2)), hop(280, 290, GOLD), hop(510, 280, owl(1.4)), hop(300, 260, F),
+    hop(520, 280, move(70, 1.1)), hop(260, 270)],
+    'Leaping fish! Throw\nwhen they dive', { teach: true, drip: 3 }),
+  // Gulp comes riding up the water
+  level(4, 0.98, [hop(200, 260), hop(460, 270), hop(230, 270, move(60, 1.1)), hop(500, 270), hop(290, 260, F), hop(520, 270), hop(270, 270, bubble(2.3)), hop(440, 290),
+    hop(220, 270, GOLD)],
+    'The water is rising!\nKeep going up', { teach: true, misses: 2, lick: true, ...RISING(108, 2) }),
+  // Gulp's tongue
+  level(5, 1.05, [hop(200, 260), hop(400, 260, F), hop(230, 270, bubble(2.3)), hop(470, 290, ACORN), hop(240, 270, { ...ACORN, ...tongue(1) }),
+    hop(480, 270, { ...ACORN, ...tongue(1) }), hop(250, 270, bubble(2.4)), hop(480, 290, ACORN), hop(270, 260)],
+    'Perfect landings throw\nacorns at Gulp!', { teach: true, misses: 2, boss: { hits: 3, loop: 4 }, ...RISING(70, 1, false) }),
 ];
 
 const DESERT = [
@@ -117,7 +110,7 @@ const DESERT = [
     'Whirls and a vulture', { misses: 2 }),
   level(6, 1.16, [hop(210, 250, GOLD), hop(490, 260, SPRING), hop(240, 440), hop(480, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(520, 260, SPRING), hop(230, 450),
     hop(430, 250, GOLD), hop(200, 260, owl(1.2)), hop(480, 250, GOLD), hop(260, 250, GOLD), hop(460, 250)],
-    'A quiet oasis, full of gold'),
+    'Land on a mushroom:\nit throws you higher!', { teach: true }),
   level(5, 0.96, [hop(540, 290, owl(1.7)), hop(210, 290, swirl(2)), hop(470, 290, move(90, 1.4)), hop(200, 290, owl(1.8)), hop(500, 290, GOLD), hop(310, 260, F), hop(540, 290, swirl(2.2)),
     hop(240, 290, hive(2.3)), hop(480, 290, { ...GOLD, ...swirl(2.2) }), hop(220, 290, owl(1.9)), hop(500, 290, move(90, 1.5)), hop(270, 280), hop(490, 290, owl(1.9)), hop(300, 280)],
     'Long, hot throws', { misses: 2 }),
@@ -177,7 +170,7 @@ const VOLCANO = [
     'Sparks in the air', { misses: 2 }),
   level(5, 0.94, [hop(200, 270), hop(480, 280, owl(1.4)), hop(230, 280, GOLD), hop(490, 280), hop(290, 260, F), hop(530, 280, HONEY), hop(250, 280), hop(480, 280, { ...owl(1.5), ...GOLD }), hop(220, 280, SPRING),
     hop(490, 460), hop(240, 280, HONEY), hop(480, 280, move(70, 1.4)), hop(220, 280, owl(1.5)), hop(480, 280, GOLD), hop(290, 280), hop(460, 270)],
-    'The crater rim:\ndo not stop!', { misses: 2, ...RISING(122, 1) }),
+    'Honey is sticky! Let go\nonce to pull free', { teach: true, misses: 2, ...RISING(122, 1) }),
   level(6, 1.04, [hop(200, 260, ACORN), hop(480, 270, shot(1)), hop(250, 270, { ...ACORN, ...shot(1) }), hop(430, 260, F), hop(200, 270, move(60, 1.2)), hop(470, 270, ACORN), hop(230, 270, shot(1.1)),
     hop(490, 270, { ...ACORN, ...shot(1.1) }), hop(260, 270), hop(480, 270, ACORN), hop(220, 270, shot(1.2)), hop(480, 270, { ...ACORN, ...shot(1.2) }), hop(250, 270, HONEY), hop(470, 270, ACORN), hop(260, 260)],
     'Fireballs from above!\nPerfects hit Sizzle', { teach: true, misses: 3, boss: { hits: 5, loop: 4 }, ...RISING(74, 1, false) }),
@@ -188,7 +181,7 @@ const AUTUMN = [
     hop(180, 280, pick(520)), hop(350, 280, GOLD), hop(540, 280, owl(1.6)), hop(350, 280), hop(540, 270, pick(180)), hop(350, 270)],
     ['Two nests! Tap near\nthe one you want', 'Two nests! Arrow keys\npick one']),
   level(5, 0.88, [hop(540, 270, fake(180)), hop(350, 270), hop(180, 270, fake(530)), hop(360, 280, owl(1.6)), hop(180, 260, F), hop(360, 280), hop(540, 270, fake(180)), hop(350, 280, GOLD),
-    hop(170, 280, fake(520)), hop(360, 280, move(80, 1.3)), hop(540, 280, fake(180)), hop(350, 280, hive(2.2)), hop(180, 280, fake(540)), hop(350, 270)],
+    hop(170, 280, fake(520)), hop(360, 280, move(80, 1.3)), hop(540, 280, fake(180)), hop(350, 280, hive(2.2)), hop(180, 280, fake(540)), hop(360, 280, GOLD), hop(540, 270)],
     ['One nest is a trick! Tap\nor SLIDE to the real one', 'One nest is a trick!\nArrow keys pick the real one'], { teach: true, misses: 2 }),
   level(5, 0.88, [hop(200, 270), hop(360, 270), hop(540, 280, pick(180)), hop(360, 280), hop(180, 260, F), hop(360, 280, GOLD), hop(180, 280, fake(530)), hop(350, 280), hop(540, 280, GOLD),
     hop(350, 280, move(70, 1.3)), hop(540, 280, fake(170)), hop(350, 280), hop(190, 280, pick(530)), hop(350, 270)],
@@ -267,8 +260,126 @@ const NIGHT = [
 // every nest of the Ice Land is slippery, except the wicker ones under a feather (and mushrooms and bubbles)
 const iced = (list) => list.map((l) => ({ ...l, hops: l.hops.map((h) => (h.feather ? { plain: true, ...h } : h.spring || h.bubble ? h : { ice: true, ...h })) }));
 
-// world index (into WORLDS) -> its levels, in order
-export const LEVELS = [MEADOW, WATERFALL, DESERT, iced(ICE), VOLCANO, AUTUMN, STORM, NIGHT].flatMap((list, world) => list.map((l, step) => ({ ...l, world, step })));
+// ---- fitting a world's levels to its throws ----
+// A mushroom's hop and the far nest it flings the egg to are one throw.
+export const throwsOf = (hops) => hops.length - hops.filter((h) => h.spring).length;
+const flip = (h) => ({ ...h, x: 720 - h.x, ...(h.choice && { choice: 720 - h.choice }), ...(h.fake && { fake: 720 - h.fake }),
+  ...(h.wind && { wind: -h.wind }), ...(h.gust && { gust: -h.gust }) });
+const xs = (h) => [h.x, h.choice, h.fake].filter((v) => v !== undefined);
+const close = (a, b) => [a.x, a.choice].filter((v) => v !== undefined).some((x) => xs(b).some((y) => Math.abs(x - y) < 150));
+const timed = (h) => ['creature', 'gust', 'fade', 'hive', 'snow', 'net', 'tongue', 'shot'].some((k) => h[k]);
+// may hop b follow hop a? (the rules of tools/check-levels.mjs that look at the hop before)
+const joins = (a, b) => !close(a, b) && !(a.crumble && (timed(b) || b.feather)) && !(a.bolt && (timed(b) || b.feather || b.swirl))
+  && !(a.bubble && (timed(b) || b.feather || b.choice || b.wind || b.fade || b.spring)) && !(b.swirl && (a.move || a.crumble || a.bubble))
+  && !(b.fake && (a.crumble || a.bubble)) && !((a.honey || a.frost) && b.fade) && !(b.feather && (a.move || a.choice || a.fake));
+const plain = (u) => u.every((h) => Object.keys(h).every((k) => k === 'x' || k === 'gap' || k === 's'));
+const end = (u) => u[u.length - 1];
+const flipAll = (list) => list.map((u) => u.map(flip));
+// The later worlds were made with eight longer or shorter levels; this takes a run of hops out (the plainest, from
+// the end of the level backwards) or plays a run of its own hops again before home, until it asks for `throws`.
+// The first hop, home, the feather and the hop a boss level goes back to stay. Where the hops either side of the
+// cut would not go together, the rest of the level is mirrored, or another run is taken.
+function fit(l, throws) {
+  let units = [];
+  l.hops.forEach((h, i) => (i > 0 && l.hops[i - 1].spring ? units[units.length - 1].push(h) : units.push([h])));
+  const loopHop = l.boss ? l.hops[l.boss.loop] : null;
+  const acorns = () => units.filter((u) => u.some((h) => h.acorn)).length;
+  const fixed = (u) => u.some((h) => h.feather || h.high || h === loopHop || (h.acorn && acorns() <= l.boss.hits + 1));
+  // a run of units ending at a and starting at b, with the rest either way round: the units, or null
+  const glue = (head, mid, tail) => {
+    for (const m of [mid, flipAll(mid)]) {
+      const left = m.length ? m : tail;
+      if (left.length && !joins(end(head[head.length - 1]), left[0][0])) continue;
+      for (const t of [tail, flipAll(tail)]) {
+        if (m.length && t.length && !joins(end(m[m.length - 1]), t[0][0])) continue;
+        if (!m.length && t !== tail && !joins(end(head[head.length - 1]), t[0][0])) continue;
+        return [...head, ...m, ...t];
+      }
+    }
+    return null;
+  };
+  while (units.length > throws) {
+    const d = units.length - throws;
+    let done = null;
+    for (const len of [...Array(d).keys()].map((i) => d - i).concat(d + 1)) { // one too many, if need be: one goes back in below
+      if (done) break;
+      const starts = units.map((u, k) => k).reverse().filter((k) => k >= 1 && k + len <= units.length - 1 && !units.slice(k, k + len).some(fixed));
+      starts.sort((x, y) => units.slice(y, y + len).filter(plain).length - units.slice(x, x + len).filter(plain).length);
+      for (const k of starts) if ((done = glue(units.slice(0, k), [], units.slice(k + len)))) break;
+    }
+    if (!done) break;
+    units = done;
+  }
+  while (units.length < throws) {
+    const d = throws - units.length, homeAt = units.length - 1;
+    let done = null;
+    // a run of the level's own hops played again: best just before home, else as late as it fits
+    for (let len = Math.min(d, homeAt - 1); len >= 1 && !done; len--) {
+      const mid = Math.floor(homeAt / 2);
+      const starts = units.map((u, k) => k).filter((k) => k >= 1 && k + len <= homeAt && !units.slice(k, k + len).some((u) => u.some((h) => h.feather || h.high)))
+        .sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid));
+      for (let at = homeAt; at >= 2 && !done; at--) {
+        for (const k of starts) {
+          const copy = units.slice(k, k + len).map((u) => u.map((h) => ({ ...h })));
+          if ((done = glue(units.slice(0, at), copy, units.slice(at)))) break;
+        }
+      }
+    }
+    if (!done) break;
+    units = done;
+  }
+  const hops = units.flat();
+  if (!l.boss) return { ...l, hops };
+  // the boss goes back to a hop with an acorn on the part that repeats, and that part has to join up
+  const was = Math.max(1, hops.findIndex((h) => h === loopHop || (h.gap === loopHop.gap && h.acorn === loopHop.acorn && (h.x === loopHop.x || h.x === 720 - loopHop.x))));
+  const ok = (k) => hops.slice(k, -1).some((h) => h.acorn) && hops.length - 1 - k >= 2 && joins(hops[hops.length - 2], hops[k]);
+  const loop = hops.map((h, k) => k).filter((k) => k >= 1 && ok(k)).sort((x, y) => Math.abs(x - was) - Math.abs(y - was))[0] ?? was;
+  return { ...l, hops, boss: { ...l.boss, loop } };
+}
+// `keep`: which of the eight old levels stay, in order; `throws`: what each one asks for
+const world = (list, keep, throws) => keep.map((k, i) => fit(list[k], throws[i]));
+
+// world index (into WORLDS) -> its levels, in order. The throws: FLEDGE-CAMPAIGN-PLAN.md section 1.
+export const WORLD_LEVELS = [
+  MEADOW,
+  WATERFALL,
+  world(DESERT, [0, 1, 2, 4, 6, 7], [10, 10, 11, 11, 11, 11]),
+  world(iced(ICE), [0, 1, 2, 3, 5, 7], [12, 12, 12, 12, 12, 12]),
+  world(VOLCANO, [0, 1, 2, 3, 4, 6, 7], [14, 14, 14, 15, 15, 15, 15]),
+  world(AUTUMN, [0, 1, 2, 3, 4, 6, 7], [15, 15, 15, 16, 16, 16, 16]),
+  world(STORM, [0, 1, 2, 3, 4, 5, 6, 7], [17, 17, 17, 18, 18, 18, 18, 18]),
+  world(NIGHT, [0, 1, 2, 3, 4, 5, 6, 7], [18, 18, 18, 19, 19, 19, 19, 20]),
+];
+export const SIZES = WORLD_LEVELS.map((list) => list.length);
+export const LEVELS = WORLD_LEVELS.flatMap((list, world) => list.map((l, step) => ({ ...l, world, step, size: list.length, id: WORLDS[world].uid * ID_STRIDE + step })));
+const STARTS = SIZES.map((n, w) => SIZES.slice(0, w).reduce((a, b) => a + b, 0));
+
+// where each world's levels are in LEVELS
+export const firstOf = (w) => STARTS[w];
+export const sizeOf = (w) => SIZES[w];
+export const lastOf = (w) => STARTS[w] + SIZES[w] - 1;
+// the first half of a world carries the first family's egg (the larger half when the count is odd)
+export const halfOf = (w) => Math.ceil(SIZES[w] / 2);
+export const isLast = (l) => l.step === l.size - 1;
+// the level with the first (or second) family's nest at its end
+export const reunionOf = (w, second = false) => (second ? lastOf(w) : firstOf(w) + halfOf(w) - 1);
+// The retry perch: in a long level (12 throws or more, without a thief or rising water) the hop about halfway, a
+// still, plain nest, where a try after a fall starts again. Its hop index, or -1.
+const STILL = ['move', 'fade', 'crumble', 'bubble', 'spring', 'choice', 'fake', 'honey', 'frost', 'bolt', 'feather', 'high', 'acorn'];
+export function perchOf(l) {
+  if (throwsOf(l.hops) < 12 || l.boss || l.chase || l.flood) return -1;
+  const mid = Math.floor(l.hops.length / 2);
+  for (const d of [0, 1, -1, 2, -2, 3]) {
+    const k = mid + d, h = l.hops[k];
+    if (h && k > 0 && k < l.hops.length - 1 && !l.hops[k - 1].spring && !STILL.some((s) => h[s])) return k;
+  }
+  return -1;
+}
+// the index of the level with this id, or -1
+export const indexOfId = (id) => LEVELS.findIndex((l) => l.id === id);
+// Saves from when every world had eight levels: the old step whose progress a level of a world of `size` levels takes
+// over (the same part of the way through, never one further on, and the last always the last).
+export const oldStepOf = (size, step) => Math.round(((step + 1) * 8) / size) - 1;
 
 // The nests of one level with their places worked out, and where the feather hangs.
 export function layout(index) {

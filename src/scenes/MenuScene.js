@@ -9,7 +9,7 @@ import { WORLDS, dailyStartWorld, bigEgg } from '../utils/Worlds.js';
 import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { LEVELS } from '../utils/Levels.js';
-import { chicksHome, chickTex, familyOf, foundHome, petals } from '../utils/Story.js';
+import { chicksHome, chickTex, familyOf, foundHome, heroTex, petals } from '../utils/Story.js';
 import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -46,8 +46,8 @@ export default class MenuScene extends ScreenScene {
     brand.add(perch);
     this.tweens.add({ targets: [shell, mark], y: '-=12', duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     if (bird >= 0) {
-      const own = Save.companion < 0 && foundHome() && this.have('hero_bird'); // the journey is over: it is out of its shell
-      const b = this.add.image(486, 392, own ? 'hero_bird' : 'bird' + bird).setDisplaySize(150, 150).setFlipX(true);
+      const own = Save.companion < 0 && foundHome() && (this.have('hero_crown') || this.have('hero_bird')); // the journey is over: it is out of its shell
+      const b = this.add.image(486, 392, own ? heroTex(this.textures) : 'bird' + bird).setDisplaySize(150, 150).setFlipX(true);
       brand.add(b);
       this.tweens.add({ targets: b, y: 382, duration: 620, yoyo: true, repeat: -1, repeatDelay: 700, ease: 'Sine.easeOut' });
     }

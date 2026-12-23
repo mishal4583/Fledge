@@ -149,6 +149,12 @@ export default class Nest {
     this.back.rotation = a; this.front.rotation = a;
   }
   crumble() { this.back.setAlpha(0.3); this.front.setAlpha(0.3); }
+  // The glow: this nest is wider for the throw to come (its art grows with it).
+  grow(k) {
+    this.scaleVal *= k; this.halfWidth *= k;
+    this.scene.tweens.add({ targets: [this.back, this.front], scaleX: this.scaleVal, scaleY: this.scaleVal, duration: 320, ease: 'Back.easeOut' });
+  }
+
   restore() { // after a rescue the nest holds (no second collapse)
     this.crumbly = false;
     this.skin();

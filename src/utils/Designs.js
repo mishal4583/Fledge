@@ -9,7 +9,7 @@ const or = (feathers, how, progress) => ({
   how: `${feathers} feathers or ${how}`,
   progress: (s) => {
     const [have, need] = progress(s);
-    return s.featherTotal / feathers > have / need ? [s.featherTotal, feathers, ' feathers'] : [have, need];
+    return s.feathersEver / feathers > have / need ? [s.feathersEver, feathers, ' feathers'] : [have, need];
   },
 });
 
@@ -20,7 +20,7 @@ export const EGG_DESIGNS = [
   { id: 'panda', name: 'PANDA', how: 'Finish 50 daily goals', progress: (s) => [s.goalsDone, 50] },
   { id: 'galaxy', name: 'GALAXY', how: 'Daily run 3 days in a row', progress: (s) => [s.streakBest, 3], halo: 0xc8a8ff },
   { id: 'rainbow', name: 'RAINBOW', how: 'Daily run 7 days in a row', progress: (s) => [s.streakBest, 7] },
-  { id: 'clockwork', name: 'CLOCKWORK', ...or(150, 'score 200', (s) => [s.best, 200]) },
+  { id: 'clockwork', name: 'CLOCKWORK', ...or(120, 'score 200', (s) => [s.best, 200]) },
   { id: 'golden', name: 'GOLDEN', how: 'Hatch every bird', progress: (s) => [s.birds, BIRDS.length] },
 ];
 

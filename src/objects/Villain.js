@@ -88,7 +88,8 @@ export default class Villain {
 
   draw(t) {
     const shake = this.racing === 1 ? Math.sin(t * 60) * 7 : this.near ? Math.sin(t * 38) * 5 : 0;
-    this.pose(this.stun ? 'hit' : this.near || this.racing || this.scene.threat?.aiming ? 'lunge' : 'fly');
+    if (this.gaping > 0) this.gaping -= this.scene.game.loop.delta / 1000;
+    this.pose(this.gaping > 0 ? 'gape' : this.stun ? 'hit' : this.near || this.racing || this.scene.threat?.aiming ? 'lunge' : 'fly');
     this.pic.setPosition(this.x + shake + Math.sin(t * 1.7) * 8, this.top + Math.sin(t * 2.3) * 7)
       .setAngle(this.stun ? Math.sin(t * 20) * 10 : Math.sin(t * 1.7) * 3)
       .setFlipX(this.mode !== 'climb' && this.side > 0);
@@ -97,7 +98,13 @@ export default class Villain {
     this.loot.forEach((p, i) => p.setPosition(x - Math.sin(t * 1.7) * 10, y + (i ? 0 : 12)).setAngle(Math.sin(t * 2.6) * 7));
   }
 
-  pose(name) { this.pic.setTexture(this.who.id + '_' + name); }
+  pose(name) {
+    const key = this.who.id + '_' + name;
+    this.pic.setTexture(this.scene.textures.exists(key) ? key : this.who.id + '_hit'); // (gape, netted: only some have them)
+  }
+
+  // shocked for a moment (Gulp, after licking a bubble)
+  gape(s) { this.gaping = s; }
   get lootAt() { return [this.pic.x + this.who.at[0], this.pic.y + this.tall / 2 + this.who.at[1]]; }
 
   // where acorns hit him
@@ -139,8 +146,16 @@ export default class Villain {
       this.scene.tweens.add({ targets: p, x: this.side > 0 ? 130 : 590, y: p.y - 900, delay: 500, duration: 2600, ease: 'Sine.easeInOut', onComplete: () => p.setVisible(false) });
       return;
     }
-    this.pose('hit');
     if (this.seat) this.scene.tweens.add({ targets: this.seat, y: '+=1400', duration: 900, ease: 'Quad.easeIn', onComplete: () => this.seat.setVisible(false) });
+    if (this.scene.textures.exists(this.who.id + '_netted')) { // caught in his own net: he sinks away slowly, wobbling
+      this.pose('netted');
+      p.setAngle(0);
+      this.scene.tweens.add({ targets: p, angle: { from: -6, to: 6 }, duration: 300, yoyo: true, repeat: 4 });
+      this.scene.tweens.add({ targets: p, y: p.y + 1100, delay: 900, duration: 2200, ease: 'Sine.easeIn', onComplete: () => p.setVisible(false) });
+      this.scene.time.delayedCall(250, () => this.scene.popup(p.x, p.y - 40, 'TANGLED!', '#ffd76a', 44));
+      return;
+    }
+    this.pose('hit');
     this.scene.tweens.add({ targets: p, y: p.y + 1100, x: p.x + this.side * 40, angle: this.side * 300, duration: 1300, ease: 'Quad.easeIn', onComplete: () => p.setVisible(false) });
   }
 

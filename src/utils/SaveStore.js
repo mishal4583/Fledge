@@ -2,6 +2,8 @@ import { STORAGE_KEY, SKINS, BIRDS, storageGet, storageSet } from './Constants.j
 import { goalsFor, GOAL_NEST_REWARD } from './Goals.js';
 import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG, met } from './Designs.js';
 import { YT } from './YTSdk.js';
+import { LEVELS, oldStepOf, reunionOf } from './Levels.js';
+import { WORLDS, worldOfUid } from './Worlds.js';
 
 // Single owner of the player's progress and its persistence: best score, today's daily-run best, the
 // daily streak and the chosen egg colour. All of it is one small JSON record.
@@ -13,7 +15,7 @@ import { YT } from './YTSdk.js';
 //  - the best score sent with sendScore always equals the best that was actually saved (endless mode only).
 //  - any earlier save format loads without error (bare number, {best}, garbage -> 0).
 //  - outside YouTube (dev preview) localStorage stands in; inside it is never touched.
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const SAVE_DEBOUNCE_MS = 1500;
 const RETRY_DELAYS = [0, 2000, 5000, 10000, 20000, 30000];
 const DAY_MS = 86400000;
@@ -63,13 +65,42 @@ export const parseSave = (raw) => {
     seenBirds: clean(obj.seen && obj.seen.b), seenEggs: clean(obj.seen && obj.seen.e), seenNests: clean(obj.seen && obj.seen.n),
     worldNests: Array.isArray(obj.wn) ? obj.wn.slice(0, 16).map(clean) : [],
     goalsDone: clean(obj.gd), streakBest: clean(obj.sb),
-    // Journey: one number per level, the feathers won there, and the failed tries at the level in hand
-    journey: Array.isArray(obj.jm) ? obj.jm.slice(0, 256).map((n) => clean(n) & 7) : [],
-    failLevel: clean(obj.jf && obj.jf[0]), fails: clean(obj.jf && obj.jf[1]),
+    // Journey: one number per level id, the feathers won there (jl); saves from before kept it by place (jm, see moveJourney)
+    ...(() => {
+      const old = masks(obj.jm, 256), moved = !Array.isArray(obj.jl);
+      const journey = moved ? moveJourney(old) : masks(obj.jl, 256);
+      return {
+        journey, oldJourney: old,
+        // the most feathers ever held: what designs unlock from, so a shorter campaign takes none back
+        featherBest: Math.max(clean(obj.fb), old.reduce((n, m) => n + bits(m), 0)),
+        // the failed tries in a row at one level (by id); a moved save starts them again
+        failLevel: moved ? 0 : clean(obj.jx && obj.jx[0]), fails: moved ? 0 : clean(obj.jx && obj.jx[1]),
+        movedFriends: moved ? oldFriends(old) : 0,
+        moved: moved && old.some(Boolean), // written back at once in the new form
+      };
+    })(),
     scenes: Array.isArray(obj.sc) ? obj.sc.slice(0, 8).map((n) => clean(n) & SCENE_MASK) : [], // story scenes seen, 30 a number
   };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const masks = (list, n) => (Array.isArray(list) ? list.slice(0, n).map((m) => clean(m) & 7) : []);
+const bits = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1);
+
+// Level progress is kept by level id (Levels.js), so adding a world never moves anyone's progress. Saves from before
+// (version 2 and older) kept it by place, eight levels to every world: each level takes over the progress of the old
+// level the same part of the way through its world (oldStepOf), never one further on, so the move gives nothing away,
+// and a finished world stays finished. It is worked out again from the untouched old list on every load until a new
+// save is written, so an interrupted move simply happens again. The old list is kept as it was, for older builds.
+export function moveJourney(old) {
+  const out = [];
+  LEVELS.forEach((l) => {
+    const uid = WORLDS[l.world].uid;
+    if (uid < 8) out[l.id] = old[uid * 8 + oldStepOf(l.size, l.step)] || 0;
+  });
+  return out;
+}
+// The friends whose egg was home under the old layout (at old step 3 of their world): theirs whatever the move does.
+const oldFriends = (old) => BIRDS.reduce((m, b, i) => (b.friend !== undefined && ((old[b.friend * 8 + 3] || 0) & 1) ? m | (1 << i) : m), 0);
 
 export const Save = {
   best: 0,
@@ -86,8 +117,10 @@ export const Save = {
   seenBirds: 0, seenEggs: 0, seenNests: 0, // how many the player has looked at, for the "new" dots
   worldNests: [],                 // most nests landed in each world in one visit
   goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
-  journey: [],                    // per level, feathers won: 1 reached home, 2 the floating one, 4 perfects
-  failLevel: 0, fails: 0,         // failed tries in a row at one level (the game eases off after a few)
+  journey: [],                    // per level id, feathers won: 1 reached home, 2 the floating one, 4 perfects
+  oldJourney: [],                 // the version 2 list, kept untouched for older builds (see moveJourney)
+  featherBest: 0,                 // the most feathers ever held
+  failLevel: 0, fails: 0,         // failed tries in a row at one level id (the game eases off after a few)
   scenes: [],                     // story scenes seen: bit n % 30 of number n / 30 (see Cutscenes.js)
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
@@ -116,30 +149,33 @@ export const Save = {
   // Brand-new player: nothing has ever been played (so the game can open straight into a run).
   get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0 && !this.journey.some(Boolean); },
 
-  // ---- journey ----
-  feathers(i) { return this.journey[i] || 0; },
+  // ---- journey ---- (i: the level's place in LEVELS; what is kept is by its id)
+  feathers(i) { return LEVELS[i] ? this.journey[LEVELS[i].id] || 0 : 0; },
   levelDone(i) { return (this.feathers(i) & 1) !== 0; },
-  levelOpen(i) { return i === 0 || this.levelDone(i - 1); },
+  // open once the one before is done; a level done stays open, so a world added before where you are never blocks you
+  levelOpen(i) { return i === 0 || this.levelDone(i - 1) || this.levelDone(i); },
   // the first level not yet finished (count = how many levels there are)
   nextLevel(count) { let i = 0; while (i < count - 1 && this.levelDone(i)) i++; return i; },
-  get featherTotal() { return this.journey.reduce((n, m) => n + ((m || 0) & 1) + (((m || 0) >> 1) & 1) + (((m || 0) >> 2) & 1), 0); },
-  failsAt(i) { return this.failLevel === i ? this.fails : 0; },
+  get featherTotal() { return LEVELS.reduce((n, l) => n + bits(this.journey[l.id] || 0), 0); },
+  get feathersEver() { return Math.max(this.featherTotal, this.featherBest); },
+  failsAt(i) { return LEVELS[i] && this.failLevel === LEVELS[i].id ? this.fails : 0; },
   levelFailed(i) {
     this.fails = this.failsAt(i) + 1;
-    this.failLevel = i;
+    this.failLevel = LEVELS[i].id;
     this._markExtra();
   },
   // A level finished with these feathers; earlier ones are kept.
   levelWon(i, mask) {
-    this.journey[i] = this.feathers(i) | mask;
-    if (this.failLevel === i) this.fails = 0;
+    this.journey[LEVELS[i].id] = this.feathers(i) | mask;
+    if (this.failLevel === LEVELS[i].id) this.fails = 0;
+    this.featherBest = Math.max(this.featherBest, this.featherTotal);
     this._markExtra();
   },
   // Bird i is yours: hatched by the nests landed, or, a friend, freed (its stolen egg brought home).
   hasBird(i) {
     const b = BIRDS[i];
     if (!b) return false;
-    return b.home === undefined ? b.at <= this.nests : ((this.keptFriends >> i) & 1) === 1 || this.levelDone(b.home);
+    return b.friend === undefined ? b.at <= this.nests : ((this.keptFriends >> i) & 1) === 1 || this.levelDone(reunionOf(b.friend));
   },
   ownedBirds() { return BIRDS.map((b, i) => i).filter((i) => this.hasBird(i)); },
   get birds() { return this.ownedBirds().length; },
@@ -149,13 +185,15 @@ export const Save = {
   // The chosen companion's bird number, or -1.
   get companion() { return this.birdPick > 0 && this.hasBird(this.birdPick - 1) ? this.birdPick - 1 : -1; },
 
-  hasWorld(i) { return i === 0 || (this.worldMask & (1 << i)) !== 0; },
+  // worlds are kept by uid (Worlds.js); i is the world's place in WORLDS
+  hasWorld(i) { return i === 0 || (WORLDS[i] && (this.worldMask & (1 << WORLDS[i].uid)) !== 0); },
+  bestNests(i) { return WORLDS[i] ? this.worldNests[WORLDS[i].uid] || 0 : 0; },
   get eggPick() {
     if (this.eggIdx >= DESIGN_EGG) {
       const d = EGG_DESIGNS[this.eggIdx - DESIGN_EGG];
       return d && met(d, this) ? this.eggIdx : 0;
     }
-    return this.eggIdx <= 1 || this.hasWorld(this.eggIdx - 1) ? this.eggIdx : 0;
+    return this.eggIdx <= 1 || this.hasWorld(worldOfUid(this.eggIdx - 1)) ? this.eggIdx : 0;
   },
   get nestPick() {
     const d = NEST_DESIGNS[this.nestIdx - 1];
@@ -195,6 +233,9 @@ export const Save = {
     st.worldNests.forEach((n, i) => { this.worldNests[i] = Math.max(this.worldNests[i] || 0, n); });
     this.goalsDone += st.goalsDone; // like nests: added to what was counted before the load
     st.journey.forEach((m, i) => { this.journey[i] = (this.journey[i] || 0) | m; });
+    st.oldJourney.forEach((m, i) => { this.oldJourney[i] = (this.oldJourney[i] || 0) | m; });
+    this.keptFriends |= st.movedFriends;
+    this.featherBest = Math.max(this.featherBest, st.featherBest, this.featherTotal);
     st.scenes.forEach((m, i) => { this.scenes[i] = (this.scenes[i] || 0) | m; });
     if (st.fails && (!this.fails || (st.failLevel === this.failLevel && st.fails > this.fails))) {
       this.failLevel = st.failLevel; this.fails = st.fails;
@@ -217,7 +258,7 @@ export const Save = {
       else if (this.streakLast === st.streakLast + 1 && this.streakN === 1) this.streakN = st.streakN + 1; // our run continues the stored streak
     }
     // A write is owed only if we hold something the store doesn't.
-    this._dirty = this.best > st.best || this._touched;
+    this._dirty = this.best > st.best || this._touched || st.moved;
     if (this._dirty) this._schedule(0);
   },
 
@@ -338,16 +379,16 @@ export const Save = {
 
   // Nests landed in world i on this visit; goes out with the next save.
   worldLanding(i, n) {
-    if (n <= (this.worldNests[i] || 0)) return;
-    this.worldNests[i] = n;
+    if (n <= this.bestNests(i)) return;
+    this.worldNests[WORLDS[i].uid] = n;
     this._touched = this._touched || !this.loaded;
     this._dirty = true;
   },
 
   // The player travelled into world i: its egg is theirs from now on.
   reachWorld(i) {
-    if (this.hasWorld(i)) return;
-    this.worldMask |= 1 << i;
+    if (this.hasWorld(i) || !WORLDS[i]) return;
+    this.worldMask |= 1 << WORLDS[i].uid;
     this._markExtra();
   },
 
@@ -378,8 +419,10 @@ export const Save = {
       seen: { b: this.seenBirds, e: this.seenEggs, n: this.seenNests },
       wn: Array.from(this.worldNests, (n) => n || 0),
       gd: this.goalsDone, sb: this.streakBest,
-      jm: Array.from(this.journey, (m) => m || 0),
-      jf: [this.failLevel, this.fails],
+      jl: Array.from(this.journey, (m) => m || 0),
+      jm: Array.from(this.oldJourney, (m) => m || 0),
+      fb: this.featherBest,
+      jx: [this.failLevel, this.fails],
       sc: Array.from(this.scenes, (m) => m || 0),
     };
   },

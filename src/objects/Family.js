@@ -5,7 +5,8 @@ import { WORLDS } from '../utils/Worlds.js';
 import { villainOf } from '../utils/Villains.js';
 import { scenery, label } from '../utils/Ui.js';
 import { view } from '../utils/Layout.js';
-import { chicksHome, chickTex, lostTex, parentTex, petals, isEnding, friendsFreed, friendTex, secondHalf, familyOf } from '../utils/Story.js';
+import { chicksHome, chickTex, lostTex, parentTex, petals, isEnding, friendsFreed, friendTex, secondHalf, familyOf, heroTex } from '../utils/Story.js';
+import { isLast } from '../utils/Levels.js';
 
 const GROWN = 104, CHICK = 96;
 const FLAP = 120; // ms a wing stays up, or down
@@ -96,7 +97,7 @@ export default class Family {
 
   // The little egg is home. Returns how many ms it all takes.
   reunion(nest, passenger) {
-    const s = this.scene, { x, baseY } = nest, level = s.level, last = level.step === WORLDS.length - 1;
+    const s = this.scene, { x, baseY } = nest, level = s.level, last = isLast(level);
     const friend = passenger?.bird ? passenger : null;
     if (friend) friend.dropEgg(); else passenger?.destroy();
     this.hearts(x, baseY - 110);
@@ -327,7 +328,7 @@ export default class Family {
         s.cameras.main.flash(260, 255, 246, 220);
         s.tweens.killTweensOf(this.parents);
         this.parents.forEach((p, i) => s.tweens.add({ targets: p, x: p.x + (i ? 34 : -34), y: baseY + 14, duration: 300, ease: 'Sine.easeOut' })); // room to come out
-        this.hero = this.popOut(x, baseY - 70, s.textures.exists('hero_bird') ? 'hero_bird' : 'bird11', 170);
+        this.hero = this.popOut(x, baseY - 70, heroTex(s.textures), 170);
         this.hearts(x, baseY - 190, 9);
       });
     });

@@ -372,7 +372,7 @@ export default class UIScene extends Phaser.Scene {
   earned() {
     const out = [];
     Save.ownedBirds().filter((i) => !(this.birdsAtStart || Save.ownedBirds()).includes(i))
-      .forEach((i) => out.push({ title: BIRDS[i].home === undefined ? 'NEW BIRD!' : 'NEW FRIEND!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 }));
+      .forEach((i) => out.push({ title: BIRDS[i].friend === undefined ? 'NEW BIRD!' : 'NEW FRIEND!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 }));
     eggList().forEach((e) => {
       if (e.open && !this.eggsAtStart.has(e.name)) {
         out.push({ title: 'NEW EGG!', name: e.name, tex: [e.tex + '_big', e.tex, 'egg_big'].find((k) => this.textures.exists(k)) || 'egg', tint: e.tint, size: 300 });
@@ -506,7 +506,7 @@ export default class UIScene extends Phaser.Scene {
   restart() { return this.leaveResults('playing', () => this.replay()); }
 
   goLevel(index) {
-    return this.leaveResults('playing', () => { this.registry.set('level', index); this.replay(); });
+    return this.leaveResults('playing', () => { this.registry.set('level', index); this.registry.set('perch', null); this.replay(); });
   }
 
   goHome() {
@@ -527,6 +527,7 @@ export default class UIScene extends Phaser.Scene {
   retryFromPause() {
     if (this.registry.get('state') !== 'paused') return;
     if (!this.inLevel) this.scene.get('Game')?.quitRun();
+    this.registry.set('perch', null); // a retry chosen from the pause menu starts the level afresh
     this.resumeGame();
     this.replay();
   }

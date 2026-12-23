@@ -5,7 +5,7 @@
 import { FONT } from '../utils/Constants.js';
 import { Save } from '../utils/SaveStore.js';
 import { view, hudInset, onLayout } from '../utils/Layout.js';
-import { shots, sceneById, keysOf, ROLL } from '../utils/Cutscenes.js';
+import { shots, sceneById, keysOf, ROLL, fetchStory, freeStory } from '../utils/Cutscenes.js';
 
 const FADE = 170;        // ms through black between shots
 const TAP_GUARD = 280;   // a shot cannot be tapped away sooner (a double tap would skip two)
@@ -58,18 +58,14 @@ export default class StoryScene extends Phaser.Scene {
 
     this.input.on('pointerdown', (p, over) => {
       this.audio?.init();
-      if (over.includes(this.skipBtn)) this.finish(); else this.next();
+      if (over.includes(this.skipBtn)) this.finish(true); else this.next();
     });
     const key = (name, fn) => this.input.keyboard.on('keydown-' + name, (e) => { if (!(e && e.repeat)) fn(); });
-    key('SPACE', () => this.next()); key('ENTER', () => this.next()); key('ESC', () => this.finish());
+    key('SPACE', () => this.next()); key('ENTER', () => this.next()); key('ESC', () => this.finish(true));
     this.events.once('shutdown', () => this.input.keyboard.removeAllListeners());
 
     // The pictures: anything not on its way already is fetched here, and the first scene's are waited for a moment.
-    const want = this.ids.flatMap(keysOf);
-    const lazy = this.scene.get('Lazy'), coming = new Set(lazy?.load.isLoading() ? (lazy.batch || []).map((f) => f.key) : []);
-    const files = new Map((this.registry.get('lazyArt') || []).map((f) => [f.key, f.file]));
-    want.filter((k) => !this.textures.exists(k) && !coming.has(k) && files.has(k)).forEach((k) => this.load.image(k, 'assets/' + files.get(k)));
-    this.load.start();
+    fetchStory(this, this.ids.flatMap(keysOf));
     this.firstKeys = this.ids.length ? keysOf(this.ids[0]) : [];
     this.waitMs = this.ids[0] === 'open' && Save.isNew ? WAIT_NEW : WAIT;
     this.waitUntil = null; // counted from the first frame: the clock is not running yet in create
@@ -98,6 +94,7 @@ export default class StoryScene extends Phaser.Scene {
     this.wait.setPosition(w / 2, h / 2);
     this.skipBtn.setPosition(w - 112, Math.max(bar + 52, hudInset() + 150));
     this.title?.setPosition(w / 2, h - bar - 92);
+    this.caption?.setPosition(w / 2, this.captionY()).setWordWrapWidth(Math.min(w - 80, 900));
     if (this.cam) this.place();
   }
 
@@ -159,6 +156,7 @@ export default class StoryScene extends Phaser.Scene {
     (s.shake || []).forEach((ms) => this.time.delayedCall(ms, () => this.cameras.main.shake(280, 0.008)));
     (s.sound || []).forEach(([ms, name]) => this.time.delayedCall(ms, () => this.audio?.[name]?.()));
     if (s.title) this.showTitle(s);
+    if (s.say) this.narrate(s.say);
     this.time.delayedCall(s.ms, () => this.next());
   }
 
@@ -168,15 +166,18 @@ export default class StoryScene extends Phaser.Scene {
     this.stage.removeAll(true);
     this.fx.removeAll(true);
     this.title?.destroy(); this.title = null;
+    this.caption?.destroy(); this.caption = null;
     this.side?.destroy(); this.side = null;
     this.cameras.main.resetFX();
     this.shot = null; this.cam = null;
   }
 
-  // All told (or skipped): back to the game, or to the storybook.
-  finish() {
+  // All told, or skipped (SKIP or Esc): back to the game, or to the storybook.
+  finish(skipped = false) {
     if (this.done) return;
     this.done = true;
+    // skipped: what was skipped counts as seen, so a retry does not play it again (the storybook keeps it)
+    if (skipped) [this.scene_?.id, ...this.ids].forEach((id) => { const s = id && sceneById(id); if (s) Save.seeScene(s.n); });
     this.tweens.add({
       targets: this.cover, alpha: 1, duration: 200,
       onComplete: () => {
@@ -187,7 +188,7 @@ export default class StoryScene extends Phaser.Scene {
           this.scene.stop();
           this.scene.get('Game')?.afterStory?.();
           done?.();
-        } else this.scene.start(back || 'Menu', { world });
+        } else { this.clear(); freeStory(this); this.scene.start(back || 'Menu', { world }); }
       },
     });
   }
@@ -208,6 +209,8 @@ export default class StoryScene extends Phaser.Scene {
       if (c.loot && (c.loot.inside || keys[0].endsWith('_carry'))) this.loot(body, img, c.loot, k === keys[0] && !c.loot.inside);
     };
     dress(c.k);
+    if (c.tint !== undefined) img.setTint(c.tint);
+    if (c.alpha !== undefined) o.setAlpha(c.alpha);
     if (c.at) { o.setVisible(false); this.time.delayedCall(c.at, () => o.setVisible(true)); }
     if (c.to) {
       const [x, y, ms, ease = 'Sine.easeInOut', delay = 0] = c.to;
@@ -298,6 +301,18 @@ export default class StoryScene extends Phaser.Scene {
     this.tweens.add({ targets: c, scale: 0, delay: at + ms, duration: 200, ease: 'Quad.easeIn' });
   }
 
+  // a line of narration, under the SKIP button, like the words of a picture book
+  captionY() { return Math.max(Math.round(view.h * BAR) + 52, hudInset() + 150) + 96; }
+
+  narrate(text) {
+    const { w } = view;
+    this.caption = this.add.text(w / 2, this.captionY(), text, {
+      fontFamily: FONT, fontSize: '40px', fontStyle: 'italic 700', color: '#fff8e0', align: 'center',
+      wordWrap: { width: Math.min(w - 80, 900) },
+    }).setOrigin(0.5, 0).setDepth(25).setStroke('#2a1a08', 9).setShadow(0, 4, '#000000', 8, true, true).setAlpha(0);
+    this.tweens.add({ targets: this.caption, alpha: 1, duration: 450, delay: 250 });
+  }
+
   showTitle(s) {
     const { w, h } = view;
     const logo = s.logo && this.textures.exists('logo');
@@ -324,6 +339,13 @@ export default class StoryScene extends Phaser.Scene {
       this.fx.add([r, g]);
       this.tweens.add({ targets: r, alpha: 0, duration: ms * 0.7 });
       this.tweens.add({ targets: g, alpha: 0.35, duration: ms * 0.6, yoyo: true });
+    } else if (name === 'eyes') { // waking for the first time: black, a crack of light, and the eyes open
+      const lids = [0, 1].map((k) => this.add.rectangle(0, k ? h / 2 : 0, w, h / 2, 0x000000).setOrigin(0));
+      const crack = this.add.rectangle(0, h / 2 - 2, w, 4, 0xfff3c4).setOrigin(0).setAlpha(0);
+      this.fx.add([...lids, crack]);
+      this.tweens.add({ targets: crack, alpha: 1, duration: 300, delay: 200, yoyo: true, hold: 200 });
+      this.tweens.add({ targets: lids[0], y: -h / 2, duration: 900, delay: 700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: lids[1], y: h, duration: 900, delay: 700, ease: 'Sine.easeInOut' });
     } else if (name === 'vignette') {
       const v = this.add.image(w / 2, h / 2, 'st_vignette').setDisplaySize(w, h).setAlpha(0);
       this.fx.add(v);

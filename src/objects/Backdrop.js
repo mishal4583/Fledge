@@ -8,6 +8,8 @@ import { pickTex } from '../utils/Worlds.js';
 // mirror image to each side.
 const PILLAR_W = 200;
 const PILLAR_IN = 30;  // how far a pillar picture reaches into the play column
+// a day sky shaded for a time of day, until its own painting has come: tint top-left, top-right, bottom-left, bottom-right
+const HOURS = { morning: [0xfff0e0, 0xfff0e0, 0xffffff, 0xffffff], sunset: [0xff9a6a, 0xffb070, 0xffc890, 0xffd0a0], night: [0x3a4a8a, 0x3a4a8a, 0x5a6aa0, 0x5a6aa0] };
 
 export default class Backdrop {
   constructor(scene, { pillars = true, pillarDepth = 4.7 } = {}) {
@@ -19,13 +21,16 @@ export default class Backdrop {
       .setOrigin(0, 0).setScrollFactor(0).setDepth(pillarDepth).setFlipX(i === 1));
   }
 
-  // [texture key, is it a wide painting]
+  // [texture key, is it a wide painting]. hour: a time of day ('sunset', 'night'), painted as bg_<world>_<hour>;
+  // until that has come the day sky is shaded for it (see paint)
   wanted() {
     const t = this.scene.textures;
     if (!t.exists('bg_meadow')) return ['sky', false];
-    const wide = 'bgw_' + this.world.id;
-    if (showsSides() && t.exists(wide)) return [wide, true];
-    return [pickTex(t, 'bg_' + this.world.id, 'bg_meadow'), false];
+    const id = this.world.id, at = this.hour ? '_' + this.hour : '';
+    if (showsSides() && at && t.exists('bgw_' + id + at)) return ['bgw_' + id + at, true];
+    if (at && t.exists('bg_' + id + at) && !(showsSides() && t.exists('bgw_' + id))) return ['bg_' + id + at, false];
+    if (showsSides() && t.exists('bgw_' + id)) return ['bgw_' + id, true];
+    return [pickTex(t, 'bg_' + id, 'bg_meadow'), false];
   }
 
   // Fill one layer so it covers the view, standing on the bottom edge.
@@ -37,7 +42,9 @@ export default class Backdrop {
     const n = wide ? 0 : Math.ceil(Math.max(0, view.w - step) / 2 / step);
     for (let i = -n; i <= n; i++) {
       // mirrored repeats join without a seam
-      layer.add(this.scene.add.image(view.w / 2 + i * step, view.h, key).setOrigin(0.5, 1).setScale(k).setFlipX(i % 2 !== 0));
+      const pic = this.scene.add.image(view.w / 2 + i * step, view.h, key).setOrigin(0.5, 1).setScale(k).setFlipX(i % 2 !== 0);
+      const shade = this.hour && !key.endsWith('_' + this.hour) ? HOURS[this.hour] : null;
+      layer.add(shade ? pic.setTint(...shade) : pic);
     }
   }
 

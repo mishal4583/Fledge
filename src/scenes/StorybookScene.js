@@ -2,7 +2,7 @@
 // are dark, with a lock, so there is something left to find.
 import { GAME_W } from '../utils/Constants.js';
 import { WORLDS } from '../utils/Worlds.js';
-import { SCENES, scenesOf, shots, unlocked } from '../utils/Cutscenes.js';
+import { SCENES, scenesOf, shots, unlocked, storyOnly, fetchStory, freeStory } from '../utils/Cutscenes.js';
 import { label, panel, icon, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
@@ -13,6 +13,7 @@ export default class StorybookScene extends ScreenScene {
 
   build(data) {
     const open = SCENES.filter(unlocked);
+    this.fetch = [];
     const latest = open.length ? open[open.length - 1].world : 0;
     const world = this.world = Math.min(WORLDS.length - 1, Math.max(0, data.world ?? latest));
     this.backdrop.setWorld(WORLDS[world]);
@@ -42,6 +43,9 @@ export default class StorybookScene extends ScreenScene {
       tile.c.add(label(this, 0, 92, got ? s.title : '?', got ? 32 : 40, got ? '#4a2a0c' : CREAM));
     });
 
+    // the pictures the tiles are cut from: fetched for this page, and let go once cut (a redraw cuts the late ones)
+    if (this.fetch.length) fetchStory(this, this.fetch);
+    freeStory(this);
     const left = SCENES.length - open.length;
     panel(this, g, GAME_W / 2, 1212, 560, 100, 'wood', { sprigs: true });
     g.add(label(this, GAME_W / 2, 1212, left ? 'PLAY ON TO FIND ' + left + ' MORE' : 'THE WHOLE STORY!', 34, GOLD));
@@ -50,20 +54,25 @@ export default class StorybookScene extends ScreenScene {
   // A rounded picture cut from the middle of the scene's first backdrop.
   thumb(s) {
     const first = shots(s.id)[0], bg = first.bgWide || first.bg, key = bg.find((k) => this.textures.exists(k)); // (a wide sky has its scenery in the middle)
-    if (bg[0] !== key) this.have(bg[0]); // the scene's own picture is on its way: redraw when it is here
+    if (this.textures.exists('sb_' + s.id + '_' + bg[0])) return 'sb_' + s.id + '_' + bg[0]; // cut already
+    if (bg[0] !== key) { this.have(bg[0]); if (storyOnly(bg[0])) this.fetch.push(bg[0]); } // on its way: redraw when it is here
     if (!key) return null;
     const name = 'sb_' + s.id + '_' + key;
     if (!this.textures.exists(name)) {
       const t = this.textures.createCanvas(name, PIC_W, PIC_H), c = t.getContext(), img = this.textures.get(key).getSourceImage();
       const ch = Math.min(img.height, (img.width * PIC_H) / PIC_W) * 0.8, cw = (ch * PIC_W) / PIC_H;
       c.beginPath(); c.roundRect ? c.roundRect(0, 0, PIC_W, PIC_H, 22) : c.rect(0, 0, PIC_W, PIC_H); c.clip();
-      c.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, 0, 0, PIC_W, PIC_H);
+      const cy = img.height > img.width ? 0.7 : 0.5; // a tall one has its scenery low down, under the sky
+      c.drawImage(img, (img.width - cw) / 2, Math.min(img.height - ch, img.height * cy - ch / 2), cw, ch, 0, 0, PIC_W, PIC_H);
       t.refresh();
     }
     return name;
   }
 
   watch(s) { this.leave(() => { this.audio.init(); this.scene.start('Story', { ids: [s.id], back: 'Storybook', world: this.world }); }); }
+
+  // pictures arrived: drawn again on the same page
+  redraw() { if (!this.leaving && !this.load.isLoading()) this.scene.restart({ focus: this.focus.at, world: this.world }); } // (once all of this page's are here)
 
   turn(to) {
     if (to < 0 || to >= WORLDS.length) return;

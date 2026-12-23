@@ -2,6 +2,7 @@
 // and one big button to carry on. It lives inside the UI scene, which owns leaving it.
 import { GAME_W, GAME_H, FONT } from '../utils/Constants.js';
 import { LEVELS } from '../utils/Levels.js';
+import { WORLDS } from '../utils/Worlds.js';
 import { villainOf } from '../utils/Villains.js';
 import { ahead } from '../utils/Story.js';
 import { Save } from '../utils/SaveStore.js';
@@ -87,7 +88,7 @@ export default class LevelResults {
     this.won = won;
     const thief = villainOf(LEVELS[i].world).name;
     const name = 'LEVEL ' + (i + 1);
-    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? (LEVELS[i].world === 4 ? 'THE LAVA GOT IT!' : 'THE WATER GOT IT!') : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? (WORLDS[LEVELS[i].world].id === 'volcano' ? 'THE LAVA GOT IT!' : 'THE WATER GOT IT!') : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
     if (!won && r.cause === 'bolt') this.title.setText('STRUCK BY LIGHTNING!');
     if (this.title.width > 540) this.title.setScale(540 / this.title.width);
 
@@ -110,7 +111,7 @@ export default class LevelResults {
     if (won) {
       const caught = (mask & 2) !== 0, perfect = (mask & 4) !== 0;
       this.note.setText(caught && perfect ? 'ALL 3 FEATHERS!'
-        : !caught ? `Play again! The feather floats at nest ${r.feather}`
+        : !caught ? (LEVELS[i].steal !== undefined ? `Play again! The ★ nest at ${LEVELS[i].steal + 1} wins it from Pinch` : `Play again! The feather floats at nest ${r.feather}`)
           : `Play again for ${r.wanted} perfect landing${r.wanted > 1 ? 's' : ''}`).setScale(1);
       if (this.note.width > 470) this.note.setScale(470 / this.note.width); // clear of the corner leaves
     }
@@ -124,7 +125,8 @@ export default class LevelResults {
         : left === 1 ? 'ONE NEST TO GO' : left + ' NESTS TO GO');
     }
 
-    this.next.txt.setText(!won ? 'TRY AGAIN' : i + 1 < LEVELS.length ? 'NEXT LEVEL' : 'ALL LEVELS');
+    const perch = this.ui.registry.get('perch')?.index === i; // a new try starts at the retry perch
+    this.next.txt.setText(!won ? (perch ? 'RETRY HALFWAY' : 'TRY AGAIN') : i + 1 < LEVELS.length ? 'NEXT LEVEL' : 'ALL LEVELS');
     const way = won ? ahead(i) : r.caught ? 'FREE ' + r.caught + ' AGAIN' : ''; // how far it still is to the family
     this.ahead.setText(way);
     this.next.txt.y = way ? -16 : 0;

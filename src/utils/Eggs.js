@@ -13,7 +13,7 @@ export function eggList() {
       how: k.at ? 'Reach a best score of ' + k.at : 'Yours from the start',
     })),
     ...WORLDS.map((w, i) => ({
-      egg: 1 + i, name: w.name + ' EGG', tex: w.egg, tint: 0xffffff, open: Save.hasWorld(i), how: 'Travel to ' + w.name,
+      egg: 1 + w.uid, name: w.name + ' EGG', tex: w.egg, tint: 0xffffff, open: Save.hasWorld(i), how: 'Travel to ' + w.name,
     })).slice(1),
     ...EGG_DESIGNS.map((d, i) => ({
       egg: DESIGN_EGG + i, name: d.name, tex: 'egg_' + d.id, tint: 0xffffff, open: met(d, Save), how: d.how, progress: d.progress(Save),

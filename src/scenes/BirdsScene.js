@@ -18,7 +18,7 @@ export default class BirdsScene extends ScreenScene {
     // four to a row; a friend not yet freed sits behind the bars of its thief's cage, with the world it waits in
     BIRDS.forEach((b, i) => {
       const row = Math.floor(i / 4), x = 96 + (i % 4) * 176, y = 250 + row * 222;
-      const got = Save.hasBird(i), mine = i === picked, friend = b.home !== undefined;
+      const got = Save.hasBird(i), mine = i === picked, friend = b.friend !== undefined;
       const card = this.press(row < 2 ? top : bottom, x, y, 166, 208, {
         kind: mine ? 'honey' : 'wood', radius: 28,
         onTap: () => {

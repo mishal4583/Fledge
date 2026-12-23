@@ -17,7 +17,7 @@ export default class Friend {
   constructor(scene, bird, eggKey, x, y, cracks = 0) {
     this.scene = scene; this.bird = bird;
     this.x = x; this.y = y - TALL; this.ex = x; this.ey = y;
-    this.dir = 1; this.hurry = 14; this.bump = 0; this.held = false; this.flying = false;
+    this.dir = 1; this.hurry = 14; this.bump = 0; this.held = false; this.flying = false; this.shiver = 0;
     this.pic = scene.add.image(this.x, this.y, friendTex(scene, bird, 'sit')).setDepth(5.8);
     this.egg = scene.add.image(x, y, eggKey).setDepth(5.95);
     this.eggSize = EGG / this.egg.height;
@@ -27,6 +27,7 @@ export default class Friend {
   }
 
   get name() { return this.bird.name; }
+  get eggPic() { return this.egg; }
 
   setCracks(n) {
     this.crack.setVisible(n > 0);
@@ -58,7 +59,9 @@ export default class Friend {
   // flying: just behind and above the big egg; otherwise on the rim of its nest, towards the middle
   follow(dt, t, egg, nest, flying) {
     this.bump = Math.max(0, this.bump - dt * 6);
+    this.shiver = Math.max(0, this.shiver - dt);
     if (this.held) { this.place(t); return; }
+    if (this.diving && this.flyDive(t)) return;
     let bx, by;
     if (flying) {
       if (Math.abs(egg.vx) > 20) this.dir = egg.vx > 0 ? 1 : -1;
@@ -89,12 +92,27 @@ export default class Friend {
     const b = this.bump;
     this.pic.setPosition(this.x, this.y + (this.flying || this.held ? Math.sin(t * 5) * 3 : Math.sin(t * 3) * 2));
     if (b > 0) this.pic.setScale(this.pic.scaleX * (1 + b * 0.18), this.pic.scaleY * (1 - b * 0.18));
+    this.pic.setAngle(this.shiver > 0 ? Math.sin(t * 44) * 14 * Math.min(1, this.shiver * 3) : 0); // shaking a drop off
     if (!this.egg) return;
     this.egg.setPosition(this.ex, this.ey).setAngle(this.flying && !this.held ? Math.sin(t * 9) * 8 : Math.sin(t * 2.4) * 4);
     this.crack.setPosition(this.ex, this.ey).setAngle(this.egg.angle).setScale(this.egg.scaleX, this.egg.scaleY);
   }
 
   hop() { this.bump = 1; }
+
+  // The practice dive: it flies the throw first, along `points` (where the big egg would go) in `ms`, then comes back.
+  dive(points, ms) { this.diving = { points, ms, t0: this.scene.time.now }; }
+  flyDive(t) {
+    const d = this.diving, u = (this.scene.time.now - d.t0) / d.ms;
+    if (u >= 1) { this.diving = null; this.hurry = 2; return false; }
+    const i = u * (d.points.length - 1), a = d.points[Math.floor(i)], b = d.points[Math.min(d.points.length - 1, Math.floor(i) + 1)], f = i % 1;
+    const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f - 30;
+    if (Math.abs(x - this.x) > 0.5) this.dir = x > this.x ? 1 : -1;
+    this.x = x; this.y = y; this.flying = true;
+    this.ex = x; this.ey = y + this.toe;
+    this.place(t);
+    return true;
+  }
 
   // Locked up: small and scared, its egg beside it, both kept where they are put.
   hold(x, y, ex, ey) {

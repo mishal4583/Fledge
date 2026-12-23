@@ -16,6 +16,8 @@ export default class Passenger {
     this.setCracks(cracks);
   }
 
+  get eggPic() { return this.pic; }
+
   setCracks(n) {
     this.crack.setVisible(n > 0);
     if (n > 0) this.crack.setTexture('crack' + Math.min(3, n));
