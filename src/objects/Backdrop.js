@@ -49,7 +49,7 @@ export default class Backdrop {
       pic.isPic = true;
       layer.add(shade ? pic.setTint(...shade) : pic);
     }
-    this.fx.lay(layer, layer.list.filter((o) => o.isPic), key);
+    this.fx.lay(layer, layer.list.filter((o) => o.isPic), key, this.hour && !key.endsWith('_' + this.hour) ? this.hour : null);
     this.fxWaiting = this.fx.waiting(key);
   }
 
