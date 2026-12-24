@@ -2,14 +2,22 @@ import { view } from '../utils/Layout.js';
 
 // The moving parts of a world painting: falling water, glowing lava, a rippling aurora, shimmering desert air,
 // glints on water and snow, twinkling stars, a breathing sun or moon, mist, smoke, drifting clouds,
-// butterflies, fireflies, far-off lightning, shooting stars, ripples, sparks, gold motes, and leaves and trees
-// that sway with the game's wind (there the painting itself is bent, on a fine grid). tools/fxart.py cuts each from its painting and writes
+// butterflies, fireflies, far-off lightning, shooting stars, ripples, sparks, gold motes, falling snow and leaves,
+// painted clouds that move along, and leaves, trees and plants that sway with the game's wind (for these the painting
+// itself is bent, on a fine grid). tools/fxart.py cuts each from its painting and writes
 // assets/fx.json: for each painting, what goes where, in that painting's own pixels.
 // Everything goes into the sky layer it lies on, so it fades, flips and repeats with its picture.
 const TAU = Math.PI * 2;
 const R = Phaser.Math.FloatBetween;
 const BUTTERFLY = [0xffb340, 0x8fd0ff, 0xffe066, 0xff9ad0, 0xffffff];
-const WAIT = ['fx_cloud', 'fx_puff', 'fx_twinkle', 'fx_wing', 'fx_rays', 'fx_ring', 'fx_streak'];
+const WAIT = ['fx_cloud', 'fx_puff', 'fx_twinkle', 'fx_wing', 'fx_rays', 'fx_ring', 'fx_streak', 'fx_flake', 'fx_snow', 'fx_leaf0', 'fx_leaf1', 'fx_leaf2', 'fx_cloud1', 'fx_cloud2', 'fx_cloud3', 'fx_cloud4'];
+const BENT = ['drift', 'sway', 'shimmer', 'plant']; // drawn in this order: the sky first
+const TOO_SLOW = 38; // ms a frame: a phone that slow lets the painted clouds come to rest
+const FALLS = { snow: ['fx_flake', 'fx_snow'], leaves: ['fx_leaf0', 'fx_leaf1', 'fx_leaf2'] };
+const CUT = ['fx_cloud1', 'fx_cloud2', 'fx_cloud3', 'fx_cloud4'];
+let rests = 0; // on how many screens they had to: after the second they stay at rest from the start
+const BREEZE = 380; // how fast a breeze crosses the screen, and how wide it is
+const BREEZE_WIDE = 210;
 const WIND = 110;  // a light wind already leans the leaves, a storm not much further
 // a day painting shaded for a later hour (its own is still coming): its clouds in that light, no butterflies at night
 const HOUR_CLOUD = { sunset: 0xffc4b0, night: 0x8a86c8 };
@@ -20,6 +28,9 @@ export default class SkyFx {
     this.live = new Map(); // layer -> what moves in it
     this.t = 0;
     this.lean = 0; // how the wind bends the leaves now: 0 still, up to 1.6 either way
+    this.resting = rests > 1;
+    this.flow = this.resting ? 0 : 1; this.slow = 0; // how much the painted clouds move; for how long (s) the game has run slowly
+    this.breeze = { x: -1e4, dir: 1, wait: R(3, 7) }; // now and then one crosses the screen and bends the plants in turn
     scene.events.on('update', this.tick, this);
     scene.events.once('shutdown', () => { scene.events.off('update', this.tick, this); this.live.clear(); });
   }
@@ -67,7 +78,14 @@ export default class SkyFx {
     const { scene } = this, at = this.place(p, pic), { k } = at, has = (key) => scene.textures.exists(key);
     const add = (o) => { layer.add(o); return o; };
     // the bent parts of the painting lie straight on it, under everything else that moves
-    if (scene.game.renderer.type === Phaser.WEBGL) p.items.forEach((it) => (it.kind === 'sway' || it.kind === 'shimmer') && run.bends.push(this.bend(layer, p, pic, at, it)));
+    if (scene.game.renderer.type === Phaser.WEBGL) {
+      BENT.forEach((kind) => p.items.forEach((it) => {
+        if (it.kind !== kind) return;
+        run.bends.push(this.bend(layer, p, pic, at, it));
+        // the painted clouds move along in one copy while a fresh one fades in over it
+        if (kind === 'drift') run.bends.push(Object.assign(this.bend(layer, p, pic, at, it), { second: true }));
+      }));
+    }
     for (const it of p.items) {
       if (it.kind === 'flow' && has(it.key)) {
         const tex = scene.textures.get(it.key);
@@ -134,7 +152,7 @@ export default class SkyFx {
         c.vx = at.x(u); c.vy = at.y(v);
         m.vertices.push(c);
         grid.push(c);
-        if (w > 0) spots.push({ c, u, v, w, x: c.vx, y: c.vy });
+        if (w > 0) spots.push({ c, u, v, w, x: c.vx, y: c.vy, pu: c.u });
       }
     }
     for (let j = 0; j < ny; j++) {
@@ -145,7 +163,8 @@ export default class SkyFx {
       }
     }
     layer.add(m);
-    return { m, it, spots, k: at.k, dir: at.dir, ph: it.x * 0.7 + it.y * 0.3 };
+    // (rustle: how much a plant stirs by itself just now)
+    return { m, it, spots, k: at.k, dir: at.dir, w: p.w, ph: it.x * 0.7 + it.y * 0.3, rustle: 0, wait: R(1, 9) };
   }
 
   // the colour a shaded picture (Backdrop's hours) has at a spot: it blends its corners over two triangles
@@ -154,6 +173,28 @@ export default class SkyFx {
     if ((tl & tr & bl & br) === 0xffffff) return 0xffffff;
     const parts = v >= u ? [[tl, 1 - v], [bl, v - u], [br, u]] : [[tl, 1 - u], [tr, u - v], [br, v]];
     return [16, 8, 0].reduce((c, bit) => c | (Math.round(parts.reduce((n, [tint, part]) => n + ((tint >> bit) & 255) * part, 0)) << bit), 0);
+  }
+
+  // Painted clouds: each copy slides along for a while, then starts over while only the other one shows.
+  drift(b, t, grown) {
+    const { it, spots, w, dir } = b, at = (t / it.secs + (b.second ? 0.5 : 0)) % 1, by = ((at - 0.5) * it.amp * grown * dir) / w;
+    for (const s of spots) s.c.u = s.pu - by * s.w; // (a mirrored painting's clouds go the same way on the screen)
+    if (b.second) b.m.setAlpha(1 - Math.abs(2 * at - 1));
+  }
+
+  // Flowers, grass and bushes: hardly moving, until one rustles by itself or a breeze comes by.
+  plant(b, t, dt, grown) {
+    const { it, k, ph, spots } = b, lean = this.lean, gusty = Math.abs(lean), { x: front, dir } = this.breeze;
+    b.wait -= dt;
+    if (b.wait <= 0) { b.wait = R(4, 13); b.rustle = R(0.6, 1); }
+    b.rustle *= Math.exp(-1.5 * dt);
+    const A = it.amp * k * grown, idle = 0.5 * Math.sin(t * 1.2 + ph) + 0.2 * Math.sin(t * 2.3 + ph * 2), stir = b.rustle;
+    for (const s of spots) {
+      const push = dir * Math.exp(-(((s.x - front) / BREEZE_WIDE) ** 2));
+      const dx = idle + 0.18 * Math.sin(t * 2.6 + s.u / 21) + stir * Math.sin(t * 8 + s.u / 26 + s.v / 30) + 1.7 * push + 1.1 * lean + (0.3 * gusty + 0.4 * Math.abs(push)) * Math.sin(t * 6 + s.u / 24);
+      s.c.vx = s.x + dx * A * s.w;
+      s.c.vy = s.y + 0.16 * dx * dx * A * s.w; // bent over, a stem is a little lower
+    }
   }
 
   // Leaves and trees: a slow sway, each leaf with a flutter of its own, all of it leaning with the wind.
@@ -214,10 +255,31 @@ export default class SkyFx {
   }
 
   roam(layer, run, p, pic, it) {
-    const { scene } = this, at = this.place(p, pic), { k } = at;
+    const { scene } = this, at = this.place(p, pic), { k } = at, here = (keys) => keys.every((key) => scene.textures.exists(key));
     const add = (o) => { layer.add(o); return o; };
     if (it.kind === 'butterflies' && run.hour === 'night') return;
-    if (it.kind === 'clouds' && scene.textures.exists('fx_cloud')) {
+    if (FALLS[it.kind]) {
+      if (!here(FALLS[it.kind])) return; // still on their way: the sky is laid again when they come
+      const n = Math.round(it.n * Phaser.Math.Clamp((view.w * view.h) / (720 * 1280), 0.6, 2.6));
+      for (let i = 0; i < n; i++) (it.kind === 'snow' ? this.flake(add, run, i / n) : this.leaf(add, run, it));
+      if (it.kind === 'leaves') {
+        const gust = () => { // a gust takes a handful of leaves across
+          if (this.live.get(layer) !== run) return;
+          const dir = this.lean < -0.2 ? -1 : 1, y = R(view.h * 0.1, view.h * 0.5);
+          for (let i = Phaser.Math.Between(6, 10); i > 0; i--) this.leaf(add, run, it, { dir, y });
+          run.timers.push(scene.time.delayedCall(R(7000, 14000), gust));
+        };
+        run.timers.push(scene.time.delayedCall(R(2500, 6000), gust));
+      }
+    } else if (it.kind === 'clouds' && it.cut && here(CUT)) {
+      const n = Math.round(it.n * Math.max(1, view.w / 900)), tint = HOUR_CLOUD[run.hour] ?? it.tint;
+      const off = it.off.map(([x0, y0, x1, y1]) => ({ x0: Math.min(at.x(x0), at.x(x1)), x1: Math.max(at.x(x0), at.x(x1)), y0: at.y(y0), y1: at.y(y1) }));
+      for (let i = 0; i < n; i++) {
+        const low = (i + R(0.1, 0.9)) / n; // the lower, the further away: smaller and slower
+        const o = add(scene.add.image(((i * 0.618 + R(0, 0.2)) % 1) * view.w, at.y(it.y0 + (it.y1 - it.y0) * low), 'fx_cloud' + (1 + (i % 4))).setTint(tint).setAlpha(0).setScale(k * (0.95 - 0.5 * low) * R(0.85, 1.1)).setFlipX(Math.random() < 0.5));
+        run.moving.push({ o, vx: it.speed * k * (1.25 - 0.6 * low), thin: { off, most: it.alpha * R(0.8, 1) } });
+      }
+    } else if (it.kind === 'clouds' && !it.cut && scene.textures.exists('fx_cloud')) {
       for (let i = 0; i < Math.round(it.n * Math.max(1, view.w / 900)); i++) {
         const o = add(scene.add.image(R(-160, view.w + 160), R(at.y(it.y0), at.y(it.y1)), 'fx_cloud').setTint(HOUR_CLOUD[run.hour] ?? it.tint).setAlpha(it.alpha * R(0.6, 1)).setScale(k * R(0.7, 1.5)).setFlipX(Math.random() < 0.5));
         run.moving.push({ o, vx: it.speed * k * R(0.6, 1.4) });
@@ -248,6 +310,40 @@ export default class SkyFx {
     }
   }
 
+  // One snowflake. far: 0 near .. 1 far off, where they are small, slow and pale.
+  flake(add, run, far) {
+    const near = far < 0.16, size = near ? R(0.5, 0.85) : Phaser.Math.Linear(0.62, 0.2, far) * R(0.8, 1.2);
+    const o = add(this.scene.add.image(R(0, view.w), R(-20, view.h), near ? 'fx_flake' : 'fx_snow').setScale(size).setAlpha(near ? R(0.75, 0.95) : Phaser.Math.Linear(0.95, 0.6, far)));
+    run.moving.push({ o, fall: { vy: Phaser.Math.Linear(62, 20, far) * R(0.85, 1.15), sway: Phaser.Math.Linear(30, 9, far), rate: R(0.5, 1.1), ph: R(0, TAU), wind: Phaser.Math.Linear(70, 22, far), spin: near ? R(-28, 28) : 0 } });
+  }
+
+  // One autumn leaf: it swings to and fro and turns over as it comes down. gust: blown across, once.
+  leaf(add, run, it, gust = null) {
+    const o = add(this.scene.add.image(gust ? (gust.dir > 0 ? R(-260, -20) : view.w + R(20, 260)) : R(0, view.w), gust ? gust.y + R(-130, 160) : R(-30, view.h), 'fx_leaf' + Phaser.Math.Between(0, 2)).setTint(Phaser.Utils.Array.GetRandom(it.tints)));
+    const size = R(0.7, 1.25);
+    run.moving.push({ o, fall: { vy: (gust ? R(30, 70) : R(34, 62)) * (0.55 + 0.4 * size), vx: gust ? gust.dir * R(190, 320) : 0, once: !!gust, sway: R(34, 64), rate: R(1.1, 1.9), ph: R(0, TAU), wind: 110, spin: 0, turn: { size, tilt: R(0, 360), rate: R(1.2, 2.4), spin: R(-40, 40) } } });
+  }
+
+  // down it comes, swinging; from below the edge back to the top
+  drop(m, dt, t) {
+    const { o, fall: f } = m, swing = Math.cos(t * f.rate + f.ph);
+    o.x += (f.vx || 0) * dt + (swing * f.sway + this.lean * f.wind) * dt;
+    o.y += f.vy * dt * (f.turn ? 0.75 + 0.5 * Math.abs(swing) : 1); // a leaf hangs for a moment at each end of its swing
+    o.angle += f.spin * dt;
+    if (f.turn) {
+      const q = f.turn;
+      q.tilt += q.spin * dt;
+      o.angle = q.tilt + 34 * swing;
+      o.setScale(q.size, q.size * Math.cos(t * q.rate + f.ph * 2)); // turning over
+    }
+    if (f.once) {
+      if (o.y > view.h + 40 || o.x < -300 || o.x > view.w + 300) { o.destroy(); m.done = true; }
+      return;
+    }
+    if (o.y > view.h + 30) { o.y = -30; o.x = R(0, view.w); }
+    if (o.x > view.w + 40) o.x = -35; else if (o.x < -40) o.x = view.w + 35;
+  }
+
   // far-off lightning: the sky brightens twice and a thin bolt shows for a moment (mild, never a strobe)
   lightning(layer, y0, y1) {
     const { scene } = this;
@@ -275,14 +371,29 @@ export default class SkyFx {
     this.t += dt;
     const t = this.t, blow = (this.scene.wind || 0) + (this.scene.gustNow || 0); // (only the game itself has wind)
     this.lean += ((1.6 * blow) / (WIND + Math.abs(blow)) - this.lean) * Math.min(1, dt * 2.6);
+    this.slow = delta > TOO_SLOW ? this.slow + dt : Math.max(0, this.slow - dt);
+    if (this.slow > 4 && !this.resting) { this.resting = true; rests++; } // for good: it would only get slow again
+    if (this.resting) this.flow = Math.max(0, this.flow - dt / 4);
+    const br = this.breeze;
+    if (br.wait > 0) {
+      br.wait -= dt;
+      if (br.wait <= 0) { br.dir = this.lean < -0.2 ? -1 : 1; br.x = br.dir > 0 ? -BREEZE_WIDE * 2 : view.w + BREEZE_WIDE * 2; }
+    } else {
+      br.x += br.dir * BREEZE * dt;
+      if (br.x < -BREEZE_WIDE * 3 || br.x > view.w + BREEZE_WIDE * 3) { br.x = -1e4; br.wait = R(9, 16); }
+    }
     for (const [layer, run] of this.live) {
       // Bent parts hide while their sky is still fading in (drawn twice, they would show through it as patches);
       // then the sway grows from nothing.
       const whole = layer.alpha === 1;
       if (whole) run.grown = Math.min(1, run.grown + dt / 1.5);
       for (const b of run.bends) {
-        b.m.setVisible(whole);
-        if (whole) this.sway(b, t, run.grown);
+        const still = b.it.kind === 'drift' && this.flow === 0; // at rest it matches the painting: no need to draw it
+        b.m.setVisible(whole && !still);
+        if (!whole || still) continue;
+        if (b.it.kind === 'drift') this.drift(b, t, run.grown * this.flow);
+        else if (b.it.kind === 'plant') this.plant(b, t, dt, run.grown);
+        else this.sway(b, t, run.grown);
       }
       for (const f of run.flows) {
         const i = Math.floor(t * f.it.fps) % f.it.frames;
@@ -304,11 +415,17 @@ export default class SkyFx {
           if (a.left <= 0) { o.destroy(); m.done = true; run.spent = true; }
           continue;
         }
+        if (m.fall) { this.drop(m, dt, t); if (m.done) run.spent = true; continue; }
         if (m.spin) o.angle += m.spin * dt;
         if (m.vx) {
           o.x += m.vx * dt;
           const half = o.displayWidth / 2;
           if (o.x - half > view.w) o.x = -half;
+          if (m.thin) { // a cloud thins out before it would cover a branch
+            // the gap between them, in halves of the cloud's own size (below 0: they overlap)
+            const hh = o.displayHeight / 2, gap = m.thin.off.reduce((d, b) => Math.min(d, Math.max((b.x0 - o.x) / half - 1, (o.x - b.x1) / half - 1, (b.y0 - o.y) / hh - 1, (o.y - b.y1) / hh - 1)), 9);
+            o.setAlpha(m.thin.most * Phaser.Math.Clamp((gap + 0.25) / 0.6, 0, 1));
+          }
         }
         if (m.fly) this.flutter(m.fly, o, dt, t);
         if (m.glow) {

@@ -16,8 +16,8 @@ import Moments from '../objects/Moments.js';
 import { WORLDS, worldIndexAt, dailyStartWorld, worldOfUid } from '../utils/Worlds.js';
 import Backdrop from '../objects/Backdrop.js';
 import { view, pauseSpot, hudInset, onLayout } from '../utils/Layout.js';
-import { words, onInputMode } from '../utils/InputMode.js';
-import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, FLUTTER, kOf, truePower, flightTime, aim, landing } from '../utils/Throw.js';
+import { words, onInputMode, usingDesktop } from '../utils/InputMode.js';
+import { POWER_CENTER, SWEET_HALF, SWEEP_SEC, PERFECT, FEATHER_REACH, EGG_MIDDLE, ICE_GRIP, FLUTTER, DESKTOP, kOf, truePower, flightTime, aim, landing, flight } from '../utils/Throw.js';
 import { layout, secondChance, LEVELS, lastOf, halfOf, isLast, perchOf, CHOICE_RISE, CHOICE_SCALE, FLUTTER_FROM } from '../utils/Levels.js';
 import { due, keysOf, freeStory } from '../utils/Cutscenes.js';
 import { carries, isEnding, isReunion, isStolen, lostTex, meets, parentTex, petals, friendOf, withFriend, secondHalf, nearHome, friendTex, memoryPieces } from '../utils/Story.js';
@@ -26,6 +26,8 @@ const CRUMBLE_SEC = 4;  // how long a crumbling nest holds once you have landed 
 const ASSIST_THROWS = 2; // a first-ever player's first throws are eased toward the gold zone
 // After this many failed tries at a level the game quietly eases off: slower ring, wider gold zone.
 const EASE_AFTER = 3;
+const EASE_AFTER_LEARNING = 1; // in the first levels (`easy` in utils/Levels.js) sooner
+const BARELY = 0.3;     // let go before the ring gets this far, and the throw could not reach: a tap, not a throw
 const SWIRL = 0.12;     // how far a sand whirl drives the gold spot, either way
 const BOLT_MERCY = 2.8; // whoever lands under a thundercloud has at least this long
 const PORTAL_DROP = 300; // how far above the next nest a portal lets the egg out
@@ -58,10 +60,9 @@ export default class GameScene extends Phaser.Scene {
     this.glowRun = 0; this.glowPending = false; this.glowNest = null; this.glowEgg = null;
     this.missAt = {}; this.caught = false; // misses at each nest, and whether Robin has caught the egg yet this level
     this.dived = {}; this.dives = 0; // the Kingfisher's practice dives: at which nests, and how many
-    const ease = this.level && Save.failsAt(this.levelIndex) >= EASE_AFTER;
-    this.sweepSec = ease ? SWEEP_SEC * 1.25 : SWEEP_SEC;
-    this.perfectPart = ease ? PERFECT * 1.25 : PERFECT;
-    this.sweetHalf = ease ? SWEET_HALF * 1.25 : SWEET_HALF;
+    const ease = this.level && Save.failsAt(this.levelIndex) >= (this.level.easy ? EASE_AFTER_LEARNING : EASE_AFTER);
+    this.ease = ease;
+    this.setTiming();
     this.grip = ease ? ICE_GRIP + 0.12 : ICE_GRIP;
     this.gustCalm = ease ? GUST_CALM + 1 : GUST_CALM;
     this.moonOn = ease ? MOON_ON + 0.8 : MOON_ON;
@@ -73,7 +74,6 @@ export default class GameScene extends Phaser.Scene {
     this.flutterOn = this.level !== null && this.levelIndex >= FLUTTER_FROM;
     this.fluttered = false; this.sprung = false;
     this.villain = null; this.flood = null; this.moments = null; this.hits = 0; this.cause = null; this.rides = 0; this.dropping = false;
-    this.ease = ease;
     // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
     // so the course is the same for everyone that day no matter which choices a player made earlier.
     this.seedBase = this.daily ? (dayNumber() * 7919 + 12345) | 0 : 0;
@@ -85,7 +85,9 @@ export default class GameScene extends Phaser.Scene {
     this.world = WORLDS[this.worldIdx];
     this.registry.set('world', this.worldIdx);
     this.audio.setWorld(this.world.sound);
-    this.assist = !this.daily && Save.isNew;
+    // the very first throws of the Journey: the ring waits on the gold for the player to let go
+    this.guided = this.levelIndex === 0 && !this.daily && !Save.levelDone(0);
+    this.assist = this.guided || (!this.daily && Save.isNew);
     this.registry.set('landed', 0);
     this.throws = 0;
     this.twoNests = 0; // charges with a fake nest beside the real one: the first ones show how to switch or let go
@@ -161,7 +163,7 @@ export default class GameScene extends Phaser.Scene {
     this.lookTween = null;
     this.dressWorld(false);
     onLayout(this, () => this.relayout());
-    onInputMode(this, () => { this._coachMsg = null; });
+    onInputMode(this, () => { this._coachMsg = null; this.setTiming(); });
 
     this.input.on('pointerdown', this.onDown, this);
     this.input.on('pointerup', this.onUp, this);
@@ -184,6 +186,17 @@ export default class GameScene extends Phaser.Scene {
     this.storyKeep = null;
     if (!this.scene.isActive('Story')) freeStory(this); // (any left from before that came in late)
     if (this.level && !this.daily) this.tellStory(due('before', this.levelIndex));
+  }
+
+  // How fast the ring sweeps, and how wide its gold zone is (and with it, how near the middle a perfect landing is).
+  // Kinder in the first levels, after a few falls, and with a mouse or keys, which let go later than a finger does.
+  setTiming() {
+    const [slow, wide] = this.level?.easy ?? [1, 1], help = this.ease ? 1.25 : 1, desk = usingDesktop() ? DESKTOP : { slow: 1, wide: 1, ring: 1 };
+    const more = Math.min(2, wide * help * desk.wide);
+    this.sweepSec = SWEEP_SEC * slow * help * desk.slow;
+    this.perfectPart = PERFECT * more;
+    this.sweetHalf = SWEET_HALF * more;
+    this.ringSize = desk.ring;
   }
 
   // Story scenes (scenes/StoryScene.js) over the paused game; then `then`.
@@ -798,7 +811,21 @@ export default class GameScene extends Phaser.Scene {
       if (free) this.audio.lucky();
       return;
     }
+    if (this.barelyHeld()) {
+      this.cancelCharge();
+      this.popup(this.egg.x, this.egg.y - 100, 'HOLD LONGER!', '#ffe9a8', 40);
+      return;
+    }
     this.launch();
+  }
+
+  // Only a tap (many try that first, and a trackpad makes them by itself). It would drop the egg, so it is no throw; nor
+  // is it in the first levels, where the nests are wide enough to forgive it and nobody would learn to hold.
+  barelyHeld() {
+    if (this.power >= BARELY || this.powerDir < 0) return false;
+    if (this.level?.easy) return true;
+    const n = this.targetNest, c = this.current, to = { x: n.xAt(this.clock + this.computeT()), y: n.baseY, scale: n.scaleVal, ice: n.icy };
+    return flight({ x: this.egg.x, y: c.baseY, scale: c.scaleVal }, to, this.wind, truePower(this.power, this.sweet)).off === null;
   }
 
   // A tap in the air: one small hop upward. It saves a throw that falls short and reaches what hangs high, but
@@ -917,6 +944,7 @@ export default class GameScene extends Phaser.Scene {
     const v = this.aimVelocity(T);
     let power = truePower(this.power, this.sweet);
     if (this.assist && this.throws < ASSIST_THROWS) power = POWER_CENTER + (power - POWER_CENTER) * 0.2;
+    this.offBy = power - POWER_CENTER; // let go too soon (below 0) or too late: said after a miss, while learning
     const k = kOf(power);
     this.crumbleT = null; this.noLand = null;
     this.flightWind = this.wind + this.gustNow; // the aim allows for the steady wind, not for a gust
@@ -962,13 +990,14 @@ export default class GameScene extends Phaser.Scene {
       const b = this.current.bubble;
       b.ride(dt, t, this.egg);
       this.meter.clear();
-      b.guide(this.meter, this.egg, t);
+      b.guide(this.meter, this.egg, t, this.perfectPart);
       if (b.over) this.popBubble();
     }
     if (this.state === 'charging') {
       this.power += this.powerDir * dt / this.sweepSec;
       if (this.power >= 1) { this.power = 1; this.powerDir = -1; }
       if (this.power <= 0.05) { this.power = 0.05; this.powerDir = 1; }
+      if (this.waits()) this.power = Math.min(this.power, this.sweet);
       this.drawMeter();
     }
     if (this.state === 'flying') {
@@ -1021,52 +1050,55 @@ export default class GameScene extends Phaser.Scene {
     return focus - (view.h - GAME_H * 0.48); // a taller screen shows more sky above
   }
 
+  // the first throws ever: the ring stops on the gold until the player lets go
+  waits() { return this.guided && this.throws < ASSIST_THROWS; }
+
   drawMeter() {
     const g = this.meter; g.clear();
-    const x = this.egg.x, y = this.egg.y, p = this.power;
+    const x = this.egg.x, y = this.egg.y, p = this.power, z = this.ringSize, R = 60 * z;
     if (this.choiceNests) {
       const n = this.targetNest;
       g.lineStyle(5, 0xffe9a8, 0.85);
       g.strokeCircle(n.x, n.baseY - 4, 66 * n.scaleVal);
     }
-    g.lineStyle(10, 0xffffff, 0.22);
-    g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, Math.PI * 1.5); g.strokePath();
-    const gold = this.sweet, showGold = this.coach || (this.level && this.levelIndex >= 2);
-    if (showGold) { // it is never a guess: early on to teach it, later because it moves
-      g.lineStyle(10, 0xffdf8a, 0.5);
-      g.beginPath();
-      g.arc(x, y, 60, -Math.PI / 2 + (gold - this.sweetHalf) * Math.PI * 2, -Math.PI / 2 + (gold + this.sweetHalf) * Math.PI * 2);
-      g.strokePath();
-    }
+    const turn = (v) => -Math.PI / 2 + v * Math.PI * 2;
+    const arc = (radius, from, to, width, colour, alpha) => {
+      g.lineStyle(width * z, colour, alpha);
+      g.beginPath(); g.arc(x, y, radius * z, from, to); g.strokePath();
+    };
+    arc(60, turn(0), turn(1), 10, 0xffffff, 0.22);
+    const gold = this.sweet, showGold = this.coach || !!this.level;
+    if (showGold) arc(60, turn(gold - this.sweetHalf), turn(gold + this.sweetHalf), 10, 0xffdf8a, 0.5); // it is never a guess
     const sweet = Math.abs(p - gold) < this.sweetHalf;
-    g.lineStyle(10, sweet ? 0xffdf8a : 0xffffff, 0.9);
-    g.beginPath(); g.arc(x, y, 60, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.strokePath();
-    // Outside the ring: where to let go for the floating feather, and (while coaching) the gold zone, which
-    // the sweeping ring would otherwise paint over.
+    arc(60, turn(0), turn(p), 10, sweet ? 0xffdf8a : 0xffffff, 0.9);
+    // Outside the ring: where to let go for the floating feather, and the gold zone, which the sweeping ring
+    // would otherwise paint over.
     const mark = (from, to, colour) => {
-      const turn = (v) => -Math.PI / 2 + v * Math.PI * 2;
-      g.lineStyle(14, 0x3a2408, 0.55);
-      g.beginPath(); g.arc(x, y, 75, turn(from) - 0.02, turn(to) + 0.02); g.strokePath();
-      g.lineStyle(8, colour, 1);
-      g.beginPath(); g.arc(x, y, 75, turn(from), turn(to)); g.strokePath();
+      arc(75, turn(from) - 0.02, turn(to) + 0.02, 14, 0x3a2408, 0.55);
+      arc(75, turn(from), turn(to), sweet && colour === 0xffdf8a ? 13 : 8, colour, 1);
     };
     if (showGold && this.level) mark(gold - this.sweetHalf, gold + this.sweetHalf, 0xffdf8a);
+    // the tip of the sweep, easy to follow with the eye
+    g.fillStyle(0x3a2408, 0.55).fillCircle(x + Math.cos(turn(p)) * R, y + Math.sin(turn(p)) * R, 11 * z);
+    g.fillStyle(sweet ? 0xffdf8a : 0xffffff, 1).fillCircle(x + Math.cos(turn(p)) * R, y + Math.sin(turn(p)) * R, 8 * z);
     const shift = gold - POWER_CENTER;
     const f = this.feather;
     if (f && !this.featherHeld && !f.high) {
       mark(f.lo + shift, f.hi + shift, 0xff8a1f);
       const a = -Math.PI / 2 + ((f.lo + f.hi) / 2 + shift) * Math.PI * 2;
-      this.markPic.setPosition(x + Math.cos(a) * 110, y + Math.sin(a) * 110).setVisible(true);
+      this.markPic.setPosition(x + Math.cos(a) * 110 * z, y + Math.sin(a) * 110 * z).setVisible(true);
     }
-    // Short preview: only the launch direction, the rest stays uncertain.
+    // A short preview: only the launch direction, the rest stays uncertain. The first levels show the whole jump.
     const T = this.computeT(), v = this.aimVelocity(T), k = kOf(truePower(p, gold));
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
-    const st = 0.055;
-    for (let i = 0; i < 6; i++) {
+    const st = 0.055, whole = !!this.level?.path, end = this.targetNest.baseY - 10;
+    for (let i = 0; i < (whole ? 40 : 6); i++) {
       vx += (this.wind + this.gustNow) * st; vy += GRAVITY * st;
       px += vx * st; py += vy * st;
-      g.fillStyle(0xffffff, Math.max(0, 0.55 - i * 0.1));
-      g.fillCircle(px, py, Math.max(2, 6.5 - i * 0.7));
+      if (whole && vy > 0 && py > end) break; // where it comes down
+      if (whole) g.fillStyle(0x3a2408, 0.4).fillCircle(px, py, 9);
+      g.fillStyle(whole && sweet ? 0xffdf8a : 0xffffff, whole ? 1 : Math.max(0, 0.55 - i * 0.1));
+      g.fillCircle(px, py, whole ? 6 : Math.max(2, 6.5 - i * 0.7));
     }
   }
 
@@ -1389,6 +1421,12 @@ export default class GameScene extends Phaser.Scene {
   gameOver() {
     if (this.level) this.missAt[this.landed] = (this.missAt[this.landed] || 0) + 1;
     // Free extra life: first miss puts you back on your last nest automatically.
+    // while learning: what went wrong with the throw (a bump, a slip or a gust is something else,
+    // and so is a drop from a bubble or a mushroom's fling)
+    const plainMiss = (this.level?.easy || this.coach) && !this.noLand && !this.cause && !this.gust && !this.dropping && !this.sprung;
+    if (plainMiss && Math.abs(this.offBy) > 0.06) {
+      this.banner(300, this.offBy < 0 ? 'TOO SOON! HOLD A LITTLE LONGER' : 'TOO LATE! LET GO A LITTLE SOONER', '#ffe9a8', 38);
+    }
     const lives = this.registry.get('lives') || 0;
     if (lives > 0) {
       this.registry.set('lives', lives - 1);
@@ -1595,8 +1633,11 @@ export default class GameScene extends Phaser.Scene {
       msg = 'Let go on the orange\nto catch the feather!';
     } else if (this.state === 'charging' && this.twoNests && this.twoNests <= 3 && this.choiceNests?.some((n) => n.fake)) {
       msg = words('Wrong nest? SLIDE to\nthe other, or DOWN to stop', 'Wrong nest? LEFT / RIGHT,\nor DOWN to stop');
+    } else if (this.level?.newSpot === this.landed && (this.state === 'idle' || this.state === 'charging')) {
+      msg = 'The gold spot has moved!\nLet go when the ring gets there';
     } else if (this.coach && this.throws < 3) {
-      if (this.state === 'charging') msg = 'RELEASE when the ring\nglows gold!';
+      if (this.state === 'charging' && this.waits()) msg = this.power >= this.sweet - this.sweetHalf ? 'NOW LET GO!' : 'Keep holding...';
+      else if (this.state === 'charging') msg = this.level?.path ? 'Let go on gold!\nThe dots show your jump' : 'RELEASE when the ring\nglows gold!';
       else if (this.state === 'idle') msg = this.throws === 0 ? words('HOLD anywhere to charge', 'HOLD click or SPACE\nto charge') : 'HOLD again';
     }
     if (msg !== this._coachMsg) {
@@ -1678,20 +1719,33 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  // Drifting leaves, spray, sand, snow or embers, depending on the world.
+  // The pictures of what drifts here. While they are on their way: `late`, a drawn one that is always there, at
+  // `lateSize` of the size.
+  ambientArt() {
+    const a = this.world.ambient, texs = [a.tex].flat();
+    this.ambientLate = !texs.every((k) => this.textures.exists(k));
+    return this.ambientLate ? { texs: [a.late || 'dot'], size: a.lateSize || 1 } : { texs, size: 1 };
+  }
+
+  // Drifting leaves, spray, sand, snow or embers, depending on the world: the nearest ones (more of the snow and the
+  // leaves fall behind the nests, see objects/SkyFx.js).
   makeAmbient() {
     this.leaves.forEach((s) => s.destroy());
     const a = this.world.ambient, F = Phaser.Math.FloatBetween;
     this.leaves = [];
     const count = Math.round(a.count * Math.min(3, (view.w * view.h) / (GAME_W * GAME_H)));
+    const { texs, size } = this.ambientArt();
     for (let i = 0; i < count; i++) {
-      const s = this.add.image(Math.random() * view.w, Math.random() * view.h, a.tex)
-        .setScrollFactor(0).setDepth(15).setAlpha(a.alpha).setScale(F(a.scale[0], a.scale[1]))
+      const s = this.add.image(Math.random() * view.w, Math.random() * view.h, texs[i % texs.length])
+        .setScrollFactor(0).setDepth(15).setAlpha(a.alpha)
         .setTint(a.tints[i % a.tints.length]);
       s.vx = F(a.vx[0], a.vx[1]);
       s.vy = F(a.vy[0], a.vy[1]);
       s.spin = F(-a.spin, a.spin);
       s.sway = Math.random() * Math.PI * 2;
+      s.full = F(a.scale[0], a.scale[1]);
+      s.size = s.full * size;
+      s.setScale(s.size);
       this.leaves.push(s);
     }
   }
@@ -1733,11 +1787,16 @@ export default class GameScene extends Phaser.Scene {
   }
 
   updateAmbient(dt, t) {
+    if (this.ambientLate) { // here they are: each changes where it is
+      const { texs } = this.ambientArt();
+      if (!this.ambientLate) this.leaves.forEach((s, i) => { s.size = s.full; s.setTexture(texs[i % texs.length]).setScale(s.size); });
+    }
     for (const s of this.leaves) {
       s.sway += dt * 2;
       s.x += (s.vx + this.wind * 0.35 + this.gustNow * 1.4 + Math.sin(s.sway) * this.world.ambient.sway) * dt;
       s.y += s.vy * dt;
       s.angle += s.spin * dt;
+      if (this.world.ambient.turns) s.scaleY = s.size * Math.cos(s.sway * 0.8); // a leaf turns over as it falls
       if (s.y > view.h + 30) { s.y = -30; s.x = Math.random() * view.w; }
       if (s.y < -40) { s.y = view.h + 20; s.x = Math.random() * view.w; }
       if (s.x > view.w + 40) s.x = -30;

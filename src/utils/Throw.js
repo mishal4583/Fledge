@@ -14,6 +14,9 @@ export const AIM_DROP = 24;       // aim this far above the nest's base line: wh
 export const ICE_GRIP = 0.7;      // a slippery nest (levels only) holds only this much of its half-width
 export const FLUTTER = 170;       // a tap in the air adds this much upward speed: it stretches a short throw, and makes a
                                   // long one longer (a stronger one could save every throw there is)
+// With a mouse, trackpad or keys: letting go takes longer than lifting a finger, and the screen is further away, so
+// the ring sweeps slower, its gold zone (and a perfect landing) is wider, and it is drawn bigger.
+export const DESKTOP = { slow: 1.2, wide: 1.15, ring: 1.4 };
 export const kOf = (p) => 0.78 + 0.44 * p;
 // Each nest can have its gold spot somewhere else on the ring (`sweet`). The throw itself always works with the
 // power as if the spot were at POWER_CENTER.

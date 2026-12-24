@@ -10,7 +10,7 @@
 //   choice: x of a second nest, higher and smaller; landing there counts as one more perfect
 //   gust: a wind that comes and goes and is not allowed for by the aim: throw when it drops
 //   fade: a moon nest (with a lantern flower in the Magic Forest), which comes and goes; it holds only while you can see it
-//   sweet: where the gold spot sits on the ring (0.4–0.78; from level 3 on it moves by itself if not given)
+//   sweet: where the gold spot sits on the ring (0.4–0.78; from level 5 on it moves by itself if not given)
 //   hive: a beehive swinging across, at this speed      honey: sticky, the first release only pulls the egg free
 //   spring: a mushroom, which flings the egg on to the next nest by itself (so that one is far and plain)
 //   high: (with feather) the feather hangs where only a flutter reaches it
@@ -23,6 +23,8 @@
 // And for a whole level: chase { speed, push, from, dash } (dash: he dawdles and races in turns), flood { speed, from, rider } (rising water; rider: the thief sits on it),
 // boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws),
 // and the small scripted moments of objects/Moments.js: wake, steal, drip, lick. Who the thief is: utils/Villains.js.
+// While learning: easy: [how much slower the ring sweeps, how much wider its gold zone is]     path: the dots show the
+// whole jump     newSpot: the hop where the gold spot sits somewhere else for the first time
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
 //
 // Each world is a wave: it shows its new thing, practises it, mixes, has a breather, gets hardest, and ends with
@@ -49,25 +51,26 @@ const HONEY = { honey: true }, SPRING = { spring: true }, ACORN = { acorn: true 
 const at = (sweet) => ({ sweet }), hive = (speed) => ({ hive: speed }), net = (speed) => ({ net: speed });
 const bubble = (speed) => ({ bubble: speed }), tongue = (speed) => ({ tongue: speed });
 export const FLUTTER_FROM = 5; // level index from which a tap in the air flutters
+const SPOT_MOVES_FROM = 4;   // level index from which the gold spot moves about
 const SPOTS = [0.51, 0.66, 0.44, 0.74, 0.57, 0.7, 0.42, 0.62, 0.76, 0.48];
 
 // The first update (FLEDGE-CAMPAIGN-PLAN.md section 2): the Meadow is short and wide-open, one new thing a level,
 // with Pinch in every one of them; the Waterfall's five follow, and the throws only ever go up.
 const MEADOW = [
   // morning: forgiving first throws; the freed egg wakes up
-  level(2, 1.26, [hop(220, 240), hop(480, 250), hop(280, 250), hop(470, 255, F), hop(250, 255), hop(480, 260), hop(240, 260), hop(470, 260)],
-    'Carry the little egg home!', { hour: 'morning', wake: 3 }),
+  level(2, 1.32, [hop(220, 240), hop(480, 250), hop(280, 250), hop(470, 255), hop(280, 255), hop(470, 260, F), hop(250, 260), hop(470, 260)],
+    'Carry the little egg home!', { hour: 'morning', wake: 3, misses: 3, easy: [1.6, 1.6], path: true }),
   // noon: the first chase, and the first family
-  level(2, 1.16, [hop(520, 250), hop(270, 255), hop(490, 260, F), hop(230, 260, GOLD), hop(480, 260), hop(240, 260), hop(490, 260, GOLD), hop(320, 260)],
-    'Golden egg: a perfect counts twice', { chase: { speed: 112, push: 95, from: 2 } }),
+  level(2, 1.24, [hop(520, 250), hop(270, 255), hop(490, 260, F), hop(230, 260, GOLD), hop(480, 260), hop(240, 260), hop(490, 260, GOLD), hop(320, 260)],
+    'Golden egg: a perfect counts twice', { chase: { speed: 112, push: 95, from: 2 }, misses: 2, easy: [1.4, 1.4], path: true }),
   // sunset: beehives, and Pinch snatches the feather: the star nest of the hop after it wins it back
-  level(3, 1.1, [hop(200, 260), hop(500, 265, hive(1.6)), hop(240, 270), hop(480, 265, hive(1.7)), hop(300, 260, F), hop(530, 270, { ...GOLD, ...pick(130) }),
-    hop(290, 270, hive(1.8)), hop(460, 265)],
-    'Beehive! Throw when\nit swings away', { teach: true, hour: 'sunset', steal: 5 }),
+  level(3, 1.2, [hop(200, 260), hop(500, 265, hive(1.3)), hop(240, 270), hop(480, 265, hive(1.4)), hop(300, 260, F), hop(530, 270, { ...GOLD, ...pick(130) }),
+    hop(290, 270, hive(1.5)), hop(460, 265)],
+    'Beehive! Throw when\nit swings away', { teach: true, hour: 'sunset', steal: 5, misses: 3, easy: [1.35, 1.35], path: true }),
   // night: Pinch fights over his own cage. Four throws to reach him, then perfects throw acorns
-  level(4, 1.1, [hop(200, 260), hop(480, 260), hop(250, 260, GOLD), hop(440, 265, F), hop(250, 265, ACORN), hop(480, 270, { ...ACORN, ...net(0.9) }),
-    hop(230, 270, { ...ACORN, ...net(1) }), hop(460, 260)],
-    'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 2, hour: 'night', boss: { hits: 3, loop: 5 } }),
+  level(4, 1.18, [hop(200, 260), hop(480, 260), hop(250, 260, GOLD), hop(440, 265, F), hop(250, 265, ACORN), hop(480, 270, { ...ACORN, ...net(0.75) }),
+    hop(230, 270, { ...ACORN, ...net(0.85) }), hop(460, 260)],
+    'Perfect landings throw\nacorns at Pinch!', { teach: true, misses: 3, easy: [1.3, 1.3], hour: 'night', boss: { hits: 3, loop: 5 } }),
 ];
 
 const swirl = (speed) => ({ swirl: speed }), shot = (speed) => ({ shot: speed }), fake = (x) => ({ fake: x }), FROST = { frost: true };
@@ -75,8 +78,8 @@ const bolt = (every) => ({ bolt: every }), snow = (speed) => ({ snow: speed }), 
 const RISING = (speed, from, rider = true) => ({ flood: { speed, from, rider } });
 const WATERFALL = [
   // arrival: bubbles
-  level(3, 1.08, [hop(200, 260), hop(470, 270, bubble(2)), hop(280, 290), hop(500, 260), hop(300, 260, F), hop(480, 270, bubble(2.2)), hop(250, 290), hop(460, 260)],
-    'Jump into the bubble!', { teach: true }),
+  level(3, 1.12, [hop(200, 260, at(0.51)), hop(470, 270, { ...bubble(2), ...at(0.51) }), hop(280, 290), hop(500, 260, at(0.6)), hop(300, 260, F), hop(480, 270, bubble(2.2)), hop(250, 290), hop(460, 260)],
+    'Jump into the bubble!', { teach: true, misses: 2, easy: [1.15, 1.15], newSpot: 3 }),
   // a bubble ride up, and the flutter
   level(3, 1.02, [hop(200, 260), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, bubble(2.2)), hop(470, 290), hop(240, 270, move(60, 1)),
     hop(500, 270, GOLD), hop(260, 270, bubble(2.4)), hop(470, 290)],
@@ -84,7 +87,7 @@ const WATERFALL = [
   // the first family of the Waterfall
   level(4, 1, [hop(200, 270), hop(490, 280, owl(1.3)), hop(250, 280), hop(480, 270, bubble(2.2)), hop(280, 290, GOLD), hop(510, 280, owl(1.4)), hop(300, 260, F),
     hop(520, 280, move(70, 1.1)), hop(260, 270)],
-    'Leaping fish! Throw\nwhen they dive', { teach: true, drip: 3 }),
+    'Leaping fish! Throw\nwhen they dive', { teach: true, misses: 2, drip: 3 }),
   // Gulp comes riding up the water
   level(4, 0.98, [hop(200, 260), hop(460, 270), hop(230, 270, move(60, 1.1)), hop(500, 270), hop(290, 260, F), hop(520, 270), hop(270, 270, bubble(2.3)), hop(440, 290),
     hop(220, 270, GOLD)],
@@ -394,7 +397,7 @@ export function layout(index) {
     const scale = Math.max(h.s ?? l.scale, least);
     const nest = { ...h, y, scale, home };
     if (h.choice) nest.alt = { x: h.choice, y: y - CHOICE_RISE, scale: scale * CHOICE_SCALE, ice: h.ice };
-    nest.sweet = h.sweet ?? (index >= 2 ? SPOTS[(index * 3 + i * 7) % SPOTS.length] : POWER_CENTER);
+    nest.sweet = h.sweet ?? (index >= SPOT_MOVES_FROM ? SPOTS[(index * 3 + i * 7) % SPOTS.length] : POWER_CENTER);
     if (h.swirl) nest.sweet = Math.max(0.54, Math.min(0.66, nest.sweet)); // room to drift either way
     if (h.feather) {
       const spot = (h.high ? highSpot : featherSpot)(prev, nest, h.wind || 0);

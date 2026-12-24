@@ -2,7 +2,7 @@
 // to side above it. A tap pops it and the egg drops straight down: the question is when, not how hard.
 // The way it goes is pure maths on the game's clock, shared with the tools that check the levels.
 import { GRAVITY } from '../utils/Constants.js';
-import { AIM_DROP, NEST_HALF, PERFECT } from '../utils/Throw.js';
+import { AIM_DROP, NEST_HALF } from '../utils/Throw.js';
 
 const RISE = 1.1;       // seconds on the way up; it cannot be popped yet
 const HOVER = 170;      // how far above the nest it sways
@@ -55,11 +55,12 @@ export default class Bubble {
   // how far off the middle of the nest the egg would come down if it were let go now
   off(clock) { return this.path(this.t).x - this.to.xAt(clock + FALL); }
 
-  // a dotted line down to where the egg would land: gold when that is the middle
-  guide(g, egg, clock) {
-    const off = Math.abs(this.off(clock)), half = NEST_HALF * this.to.scaleVal;
-    g.fillStyle(off < half * PERFECT ? 0xffdf8a : 0xffffff, this.ready ? 0.9 : 0.3);
-    for (let y = egg.y + 74; y < this.to.baseY - 8; y += 20) g.fillCircle(egg.x, y, off < half * PERFECT ? 6 : 4);
+  // a dotted line down to where the egg would land: gold when that is the middle (part: how
+  // much of the nest's half-width counts as it)
+  guide(g, egg, clock, part) {
+    const off = Math.abs(this.off(clock)), half = NEST_HALF * this.to.scaleVal, gold = off < half * part;
+    g.fillStyle(gold ? 0xffdf8a : 0xffffff, this.ready ? 0.9 : 0.3);
+    for (let y = egg.y + 74; y < this.to.baseY - 8; y += 20) g.fillCircle(egg.x, y, gold ? 6 : 4);
   }
 
   pop() {
