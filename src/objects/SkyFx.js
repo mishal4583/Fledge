@@ -12,6 +12,7 @@ const R = Phaser.Math.FloatBetween;
 const BUTTERFLY = [0xffb340, 0x8fd0ff, 0xffe066, 0xff9ad0, 0xffffff];
 const WAIT = ['fx_cloud', 'fx_puff', 'fx_twinkle', 'fx_wing', 'fx_rays', 'fx_ring', 'fx_streak', 'fx_flake', 'fx_snow', 'fx_leaf0', 'fx_leaf1', 'fx_leaf2', 'fx_cloud1', 'fx_cloud2', 'fx_cloud3', 'fx_cloud4'];
 const BENT = ['drift', 'sway', 'shimmer', 'plant']; // drawn in this order: the sky first
+const CLOUD_PACE = 0.4; // all clouds, painted and loose: 1 is the speed given in fx.json
 const TOO_SLOW = 38; // ms a frame: a phone that slow lets the painted clouds come to rest
 const FALLS = { snow: ['fx_flake', 'fx_snow'], leaves: ['fx_leaf0', 'fx_leaf1', 'fx_leaf2'] };
 const CUT = ['fx_cloud1', 'fx_cloud2', 'fx_cloud3', 'fx_cloud4'];
@@ -177,7 +178,7 @@ export default class SkyFx {
 
   // Painted clouds: each copy slides along for a while, then starts over while only the other one shows.
   drift(b, t, grown) {
-    const { it, spots, w, dir } = b, at = (t / it.secs + (b.second ? 0.5 : 0)) % 1, by = ((at - 0.5) * it.amp * grown * dir) / w;
+    const { it, spots, w, dir } = b, at = ((t * CLOUD_PACE) / it.secs + (b.second ? 0.5 : 0)) % 1, by = ((at - 0.5) * it.amp * grown * dir) / w;
     for (const s of spots) s.c.u = s.pu - by * s.w; // (a mirrored painting's clouds go the same way on the screen)
     if (b.second) b.m.setAlpha(1 - Math.abs(2 * at - 1));
   }
@@ -277,12 +278,12 @@ export default class SkyFx {
       for (let i = 0; i < n; i++) {
         const low = (i + R(0.1, 0.9)) / n; // the lower, the further away: smaller and slower
         const o = add(scene.add.image(((i * 0.618 + R(0, 0.2)) % 1) * view.w, at.y(it.y0 + (it.y1 - it.y0) * low), 'fx_cloud' + (1 + (i % 4))).setTint(tint).setAlpha(0).setScale(k * (0.95 - 0.5 * low) * R(0.85, 1.1)).setFlipX(Math.random() < 0.5));
-        run.moving.push({ o, vx: it.speed * k * (1.25 - 0.6 * low), thin: { off, most: it.alpha * R(0.8, 1) } });
+        run.moving.push({ o, vx: it.speed * CLOUD_PACE * k * (1.25 - 0.6 * low), thin: { off, most: it.alpha * R(0.8, 1) } });
       }
     } else if (it.kind === 'clouds' && !it.cut && scene.textures.exists('fx_cloud')) {
       for (let i = 0; i < Math.round(it.n * Math.max(1, view.w / 900)); i++) {
         const o = add(scene.add.image(R(-160, view.w + 160), R(at.y(it.y0), at.y(it.y1)), 'fx_cloud').setTint(HOUR_CLOUD[run.hour] ?? it.tint).setAlpha(it.alpha * R(0.6, 1)).setScale(k * R(0.7, 1.5)).setFlipX(Math.random() < 0.5));
-        run.moving.push({ o, vx: it.speed * k * R(0.6, 1.4) });
+        run.moving.push({ o, vx: it.speed * CLOUD_PACE * k * R(0.6, 1.4) });
       }
     } else if (it.kind === 'butterflies' && scene.textures.exists('fx_wing')) {
       for (let i = 0; i < it.n; i++) {
