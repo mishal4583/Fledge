@@ -117,6 +117,17 @@ export default class BootScene extends Phaser.Scene {
         lines.forEach((p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); });
       });
     }));
+    this.tex('tear', 64, 96, (c) => {
+      const g = c.createLinearGradient(0, 10, 0, 90);
+      g.addColorStop(0, '#d8f4ff'); g.addColorStop(1, '#3fa4ec');
+      c.beginPath(); c.moveTo(32, 6); c.bezierCurveTo(40, 34, 58, 44, 58, 64); c.arc(32, 64, 26, 0, Math.PI); c.bezierCurveTo(6, 44, 24, 34, 32, 6); c.closePath();
+      c.fillStyle = g; c.fill(); c.strokeStyle = '#ffffff'; c.lineWidth = 5; c.stroke();
+      c.beginPath(); c.ellipse(22, 62, 6, 11, 0.4, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill();
+    });
+    this.tex('st_ask', 64, 96, (c) => { // somebody wonders
+      c.font = '800 88px "Baloo 2", "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 10; c.strokeStyle = '#4a2a0c'; c.strokeText('?', 32, 52); c.fillStyle = '#ffe08a'; c.fillText('?', 32, 52);
+    });
     this.tex('heart', 64, 60, (c) => {
       c.beginPath(); c.moveTo(32, 54); c.bezierCurveTo(-8, 28, 8, 2, 32, 17); c.bezierCurveTo(56, 2, 72, 28, 32, 54); c.closePath();
       c.fillStyle = '#f2526b'; c.fill(); c.strokeStyle = '#9c2340'; c.lineWidth = 4; c.stroke();

@@ -26,7 +26,9 @@
 // boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws),
 // darkFrom: the landing it gets dark at; chain: a perfect lights the next lantern for good; glowTrail: nests landed in
 // keep a light in the dark; signs: { landing: words } to name the parts of a level,
-// and the small scripted moments of objects/Moments.js: wake, steal, drip, lick. Who the thief is: utils/Villains.js.
+// and the small scripted moments of objects/Moments.js: wake, steal, drip, lick, wander. startScale: the size of the nest it begins in.
+// The very first level only teaches the jump: no feather (a level without one gives that feather for coming home), nobody
+// to rescue, no thief. The story is told at its end. Who the thief is: utils/Villains.js.
 // While learning: easy: [how much slower the ring sweeps, how much wider its gold zone is]     path: the dots show the
 // whole jump     newSpot: the hop where the gold spot sits somewhere else for the first time
 // The fairness rules (which of these may share a hop or follow one another) are in tools/check-levels.mjs.
@@ -61,12 +63,14 @@ const SPOTS = [0.51, 0.66, 0.44, 0.74, 0.57, 0.7, 0.42, 0.62, 0.76, 0.48];
 // The first update (FLEDGE-CAMPAIGN-PLAN.md section 2): the Meadow is short and wide-open, one new thing a level,
 // with Pinch in every one of them; the Waterfall's five follow, and the throws only ever go up.
 const MEADOW = [
-  // morning: forgiving first throws; the freed egg wakes up
-  level(2, 1.32, [hop(220, 240), hop(480, 250), hop(280, 250), hop(470, 255), hop(280, 255), hop(470, 260, F), hop(250, 260), hop(470, 260)],
-    'Carry the little egg home!', { hour: 'morning', wake: 3, misses: 3, easy: [1.6, 1.6], path: true }),
-  // noon: the first chase, and the first family
+  // morning: fallen out of the sky into a nest far too big, the egg follows a light from nest to nest: wide nests, then a
+  // little less wide, a mushroom, and all of it together. A shadow and falling tears are there to wonder about
+  level(2, 1.32, [hop(220, 240, { s: 1.5 }), hop(480, 245, { s: 1.45 }), hop(270, 250, { s: 1.4 }), hop(470, 255), hop(240, 255, { ...SPRING, s: 1.4 }), hop(480, 440, { s: 1.4 }), hop(270, 255),
+    hop(480, 260), hop(290, 260)],
+    'Follow the light!', { hour: 'morning', startScale: 1.9, wander: { shadow: 3, tears: 6 }, misses: 3, easy: [1.6, 1.6], path: true }),
+  // noon: the story has begun. Robin and the baby egg, the first chase, the first feather, and the first family
   level(2, 1.24, [hop(520, 250), hop(270, 255), hop(490, 260, F), hop(230, 260, GOLD), hop(480, 260), hop(240, 260), hop(490, 260, GOLD), hop(320, 260)],
-    'Golden egg: a perfect counts twice', { chase: { speed: 112, push: 95, from: 2 }, misses: 2, easy: [1.4, 1.4], path: true }),
+    'Golden egg: a perfect counts twice', { chase: { speed: 112, push: 95, from: 2 }, wake: 5, misses: 2, easy: [1.4, 1.4], path: true }),
   // sunset: beehives, and Pinch snatches the feather: the star nest of the hop after it wins it back
   level(3, 1.2, [hop(200, 260), hop(500, 265, hive(1.3)), hop(240, 270), hop(480, 265, hive(1.4)), hop(300, 260, F), hop(530, 270, { ...GOLD, ...pick(130) }),
     hop(290, 270, hive(1.5)), hop(460, 265)],
@@ -450,7 +454,8 @@ export const oldStepOf = (size, step) => Math.round(((step + 1) * 8) / size) - 1
 export function layout(index) {
   const l = LEVELS[index];
   let y = START.y;
-  let prev = { x: START.x, y, scale: l.scale };
+  const start = { ...START, scale: l.startScale ?? l.scale };
+  let prev = start;
   let feather = null;
   const nests = l.hops.map((h, i) => {
     y -= h.gap;
@@ -476,7 +481,7 @@ export function layout(index) {
     const after = Math.max(feather.hop, l.boss ? l.boss.loop : 0);
     [true, false].some((quiet) => nests.some((n, i) => i > after && (n.again = secondChance(nests[i - 1], n, quiet))));
   }
-  return { ...l, start: { ...START, scale: l.scale }, nests, feather };
+  return { ...l, start, nests, feather };
 }
 
 const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(sweet, POWER_CENTER + 0.96 - spot.hi));

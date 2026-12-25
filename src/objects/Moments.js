@@ -3,10 +3,12 @@
 //   wake   the little egg we carry is asleep until this landing, then opens its eyes and sneezes
 //   steal  Pinch snatches the floating feather; landing in the star nest of this hop knocks it off his goggles
 //   drip   at this landing a drop from the falls hits the friend, who shakes it off
+//   wander the very first level: a light to follow, stronger with every nest, and two riddles to look at, each at its
+//          landing: a shadow with a cage flies over; tears fall from above. The story at the end answers them
 //   lick   Gulp licks the bubble the egg drops out of, and gapes (the water stops for a moment)
 // Every picture has a stand-in, so a moment whose art has not loaded yet still plays.
 import { GAME_W, FONT } from '../utils/Constants.js';
-import { hudInset } from '../utils/Layout.js';
+import { hudInset, view } from '../utils/Layout.js';
 import { Save } from '../utils/SaveStore.js';
 
 const SAY_MS = 3200; // a line of narration stays this long
@@ -25,6 +27,7 @@ export default class Moments {
   // ---- the little egg wakes up ----
 
   start() {
+    if (this.on && this.l.wander) this.shine();
     if (!this.on || !this.l.wake || !this.s.passenger) return;
     const img = this.s.passenger.eggPic, sleep = img?.texture.key + '_sleep';
     if (!img) return;
@@ -56,6 +59,84 @@ export default class Moments {
     if (!Save.levelDone(this.s.levelIndex)) this.say('The egg opened its eyes.\nWas that... magic?', 1500); // (the story line: until it is won)
   }
 
+  // ---- the first level: alone, after a light ----
+
+  shine() {
+    const s = this.s;
+    this.beam = [[26, 0xffd27a], [13, 0xfff6d0]].map(([size, tint]) => {
+      const g = s.add.image(GAME_W / 2, -30, 'dot').setScrollFactor(1, 0).setDepth(3.2).setTint(tint).setBlendMode(Phaser.BlendModes.ADD);
+      g.size = size;
+      return g;
+    });
+    // slow sunbeams out of it, down over the sky
+    const rays = this.beam[2] = s.add.star(GAME_W / 2, -30, 14, 60, 620, 0xfff0b8, 1).setScrollFactor(1, 0).setDepth(3.15).setBlendMode(Phaser.BlendModes.ADD);
+    rays.size = 1;
+    s.tweens.add({ targets: rays, angle: 360, duration: 60000, repeat: -1 });
+    this.brighten(0);
+  }
+
+  // stronger with every nest: the way is the right one
+  brighten(ms = 900) {
+    const s = this.s, k = Math.min(1, s.landed / (this.l.nests.length - 1));
+    this.beam.forEach((g) => {
+      g.pulse?.stop();
+      const rays = g === this.beam[2];
+      g.pulse = s.tweens.add({ targets: g, scale: g.size * (0.8 + 0.7 * k), alpha: rays ? 0.1 + 0.12 * k : 0.5 + 0.35 * k, duration: ms, ease: 'Sine.easeOut',
+        onComplete: () => { g.pulse = s.tweens.add({ targets: g, scale: g.scale * 1.08, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); } });
+    });
+  }
+
+  wander(n) {
+    const s = this.s, { shadow, tears } = this.l.wander;
+    this.brighten();
+    if (s.landed === shadow) s.time.delayedCall(500, () => this.shadow());
+    if (s.landed === tears) s.time.delayedCall(400, () => this.tears(n));
+    if (n.home) this.halo?.forEach((o) => s.tweens.add({ targets: o, scale: o.scale * 1.5, duration: 700, ease: 'Quad.easeOut' }));
+  }
+
+  // the last nest: this is where the light comes from
+  glowHome(n) {
+    const s = this.s, y = n.baseY - 30, rays = s.add.star(n.x, y, 12, 90, 190, 0xfff3b0, 0.4).setDepth(4.7), glow = s.add.image(n.x, y, 'dot').setDepth(4.75).setTint(0xffdf80).setAlpha(0.85).setScale(9);
+    s.tweens.add({ targets: rays, angle: 360, duration: 16000, repeat: -1 });
+    s.tweens.add({ targets: glow, alpha: 0.6, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.halo = [rays, glow];
+  }
+
+  // something big and dark crosses the sky, with a cage. Who that was, the story tells
+  shadow() {
+    const s = this.s;
+    if (s.state === 'won' || s.state === 'over') return;
+    const y = 330 + hudInset(), far = GAME_W / 2 + view.ox + 260, dim = s.add.rectangle(GAME_W / 2, view.h / 2, view.w * 1.2, view.h * 1.2, 0x140e30, 0).setScrollFactor(1, 0).setDepth(3.5);
+    const c = s.add.container(GAME_W / 2 + far, y).setScrollFactor(1, 0).setDepth(3.6).setAlpha(0.8);
+    [['pinch_fly', 0, 330], ['cage', 190, 130]].forEach(([key, dy, tall]) => { const p = s.add.image(0, dy, key).setTintFill(0x1c1438).setFlipX(true); c.add(p.setScale(tall / p.height).setScrollFactor(1, 0)); });
+    s.tweens.add({ targets: dim, fillAlpha: 0.3, duration: 700, hold: 1300, yoyo: true, onComplete: () => dim.destroy() });
+    s.tweens.add({ targets: c, x: GAME_W / 2 - far, duration: 2900, ease: 'Sine.easeInOut', onComplete: () => c.destroy() });
+    s.tweens.add({ targets: c, y: y + 26, duration: 700, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
+    s.audio.whoosh();
+    [500, 1000, 1500].forEach((ms) => s.time.delayedCall(ms, () => s.audio.danger()));
+  }
+
+  // tears from far above: somebody up there is crying
+  tears(n) {
+    const s = this.s, top = s.camY - 30, side = n.x < GAME_W / 2 ? 1 : -1;
+    [0, 420, 840, 1260].forEach((delay, k) => {
+      const x = n.x + side * [74, 112, 56, 92][k], end = n.baseY - 6;
+      const d = s.add.image(x, top, 'tear').setDepth(7.4).setScale(0.62);
+      s.tweens.add({ targets: d, y: end, delay, duration: 800, ease: 'Quad.easeIn', onComplete: () => {
+        d.destroy();
+        s.audio.pop();
+        for (let i = 0; i < 6; i++) {
+          const p = s.add.image(x, end, 'dot').setDepth(7.4).setTint(0xc8ecff).setScale(0.28);
+          s.tweens.add({ targets: p, x: x + (i - 2.5) * 15, y: end - 26 - (i % 3) * 12, alpha: 0, duration: 380, ease: 'Quad.easeOut', onComplete: () => p.destroy() });
+        }
+      } });
+    });
+    s.time.delayedCall(1700, () => { if (s.state !== 'won' && s.state !== 'over' && s.current === n) this.wonder(n, [['tear', 58, -28, 4], ['st_ask', 74, 30, 0]]); });
+  }
+
+  // (on the side away from the nest that comes next)
+  wonder(n, about = [['st_ask', 92, 0, 0]]) { this.s.family.think(n.x + ((this.s.targetNest?.x ?? 0) < n.x ? 150 : -150), n.baseY - 190, about, 1900); }
+
   // A line of narration at the top, like a storybook (only where pictures are not enough).
   say(text, delay = 0) {
     const s = this.s;
@@ -75,6 +156,7 @@ export default class Moments {
     if (!this.on) return;
     const s = this.s, l = this.l, hop = s.landed - 1;
     if (this.asleep && s.landed >= l.wake) this.wake();
+    if (l.wander) this.wander(n);
     if (l.drip && s.landed === l.drip) this.drip();
     if (l.lick && s.dropping && s.villain?.awake && s.villain.who.id === 'gulp') this.lick(n);
     if (l.steal === hop && this.pinch) this.settle(n);
@@ -115,6 +197,7 @@ export default class Moments {
 
   // The hop with the star nest: there he is, blinded by the feather and flapping about above it.
   spawned(i) {
+    if (this.on && this.l.wander && i === this.l.nests.length - 1) this.glowHome(this.s.nests[this.s.nests.length - 1]);
     if (!this.on || this.l.steal !== i || !this.taken || !this.pinch) return;
     const s = this.s, star = s.choiceNests?.[1];
     if (!star) return;

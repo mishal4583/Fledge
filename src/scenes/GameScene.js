@@ -60,7 +60,8 @@ export default class GameScene extends Phaser.Scene {
     this.levelIndex = this.registry.get('level') ?? null;
     this.level = this.levelIndex === null ? null : layout(this.levelIndex);
     this.banners = []; this.logo = null;
-    this.perfects = 0; this.feather = null; this.featherHeld = false; this.featherGot = false; this.featherMissed = false;
+    this.perfects = 0; this.feather = null; this.featherHeld = false; this.featherMissed = false;
+    this.featherGot = !!this.level && !this.level.feather; // a level without a floating feather gives it for coming home
     // the glow: perfects in a row; the nest it has made wider, and the sleeping egg in it
     this.glowRun = 0; this.glowPending = false; this.glowNest = null; this.glowEgg = null;
     this.clean = true; // not one fall yet, from the first nest on
@@ -554,30 +555,26 @@ export default class GameScene extends Phaser.Scene {
     const seen = this.registry.get('memSeen') || {};
     if (!seen[l.world]) this.registry.set('memSeen', { ...seen, [l.world]: memoryPieces(l.world) });
     const first = !Save.levelDone(this.levelIndex) && !Save.failsAt(this.levelIndex);
-    // the first time at the start of a world: the egg breaks the thief's cage open (level 1's is in the story scene before it)
+    // the first time at the start of a world: the egg breaks the thief's cage open (the Meadow's is in the story scene after level 1)
     if (l.step === 0 && l.world > 0 && first && this.passenger) this.family.rescue(this.current, this.passenger);
     if (this.levelIndex === 0 && Save.isNew) { this.fallIn(); return; }
     // he is seen far off: looking for his lost egg in the first half (the Meadow shows him at once), or with the one he took
-    const far = !this.villain && ((l.step < halfOf(l.world) && (l.step > 0 || l.world === 0)) || isStolen(l));
+    const far = !this.villain && !l.wander && ((l.step < halfOf(l.world) && (l.step > 0 || l.world === 0)) || isStolen(l));
     if (this.rescue) { this.time.delayedCall(700, () => this.rescue?.open()); if (far) this.time.delayedCall(4300, () => this.prowl()); return; }
     if (far) this.time.delayedCall(2600, () => this.prowl());
+    if (l.wander && first) this.time.delayedCall(600, () => this.moments.wonder(this.current));
     // the first time only: where the new little egg wants to go, or who has it
     if (!meets(l) || !first) return;
     const thought = this.passenger ? [[parentTex(this, this.worldIdx, secondHalf(l)), 96, -22, 8], ['heart', 34, 46, -26]]
       : [[lostTex(this, this.worldIdx, secondHalf(l)), 50, 0, 14], [villainOf(this.worldIdx).holder, 104, 0, 4]];
     this.time.delayedCall(500, () => this.family.think(x + 120, baseY - 190, thought));
-    if (l.world === 0 && l.step === 0) this.time.delayedCall(2300, () => this.mission()); // (after the level's name)
+    if (l.world === 0 && l.step === 1) this.time.delayedCall(2300, () => this.mission()); // (after the level's name)
   }
 
-  // level 1: what it is all about, in words, and then who is after them
+  // level 2, right after the story: what it is all about, in words (Pinch comes after them by himself: chase)
   mission() {
     if (this.state === 'won' || this.state === 'over') return;
-    this.banner(330, 'TAKE THE EGG HOME!', '#ffe08a', 60);
-    this.time.delayedCall(2300, () => {
-      if (this.state === 'won' || this.state === 'over') return;
-      this.passBy(this.current);
-      this.banner(330, villainOf(0).after, '#ffb95e', 56);
-    });
+    if (this.landed < 2) this.banner(330, 'TAKE THE EGG HOME!', '#ffe08a', 60);
   }
 
   // its shell shows how near its family is; in a friend's half of the world, the friend carries it
@@ -604,7 +601,7 @@ export default class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: parts, y: '+=34', duration: 760, yoyo: true, repeat: 5, ease: 'Sine.easeInOut' });
   }
 
-  // The very first thing in the game: the egg drops out of the sky into the nest where Robin and the little egg wait.
+  // The very first thing in the game: the egg drops out of the sky into a nest far too big for it.
   // A press ends it at once, and is already the first throw.
   fallIn() {
     const { x, baseY } = this.current, rest = baseY - 16 * this.current.scaleVal;
@@ -621,13 +618,15 @@ export default class GameScene extends Phaser.Scene {
     this.state = 'idle';
     this.trail.stop();
     this.egg.settle(this.current);
-    this.egg.setMood('happy');
+    this.egg.setMood('fly'); // wide-eyed
     this.current.bounce();
-    this.passenger?.hop();
     this.audio.land();
     this.burst(this.current.x, this.current.baseY - 10, true, 0xffe9a8);
-    this.family.think(this.current.x + 120, this.current.baseY - 190, [[parentTex(this, this.worldIdx), 96, -22, 8], ['heart', 34, 46, -26]]);
-    this.mission();
+    // where is he? he looks about him (until the first press), and there is a light up there
+    const calm = () => { if (this.state === 'idle') return; look.stop(); this.egg.rotation = 0; };
+    const look = this.tweens.add({ targets: this.egg, rotation: { from: -0.22, to: 0.22 }, duration: 420, yoyo: true, repeat: 2, ease: 'Sine.easeInOut', onUpdate: () => calm(), onComplete: () => { if (this.state === 'idle') { this.egg.rotation = 0; this.egg.setMood('idle'); } } });
+    this.moments.wonder(this.current);
+    this.time.delayedCall(1700, () => { if (this.landed < 1) this.banner(330, this.hint().toUpperCase(), '#ffe08a', 60); });
   }
 
   // A gust comes and goes, and turns about each time. It only changes while the egg is still: a throw keeps
@@ -693,7 +692,7 @@ export default class GameScene extends Phaser.Scene {
   report() {
     this.registry.set('lv', {
       index: this.levelIndex, landed: this.landed, total: this.level.nests.length,
-      perfects: this.perfects, wanted: this.level.perfect, feather: this.featherGot, missed: this.featherMissed && !this.featherGot,
+      perfects: this.perfects, wanted: this.level.perfect, feather: this.featherGot, missed: this.featherMissed && !this.featherGot, gift: !this.level.feather,
       boss: this.level.boss?.hits ?? 0, hits: this.hits, won: this.state === 'won',
     });
   }
@@ -741,7 +740,7 @@ export default class GameScene extends Phaser.Scene {
     if (!this.scene.isActive('Lazy') && !this.scene.get('Lazy')?.load.isLoading()) this.scene.run('Lazy'); // and the next level's scenes are fetched meanwhile (one loading already looks again when done)
     if (flock) Save.reachWorld(l.world); // finishing a world wins its egg
     Save.flush();
-    this.registry.set('result', { mask, landed: this.landed, total: l.nests.length, perfects: this.perfects, wanted: l.perfect, feather: (l.feather?.hop ?? 0) + 1, prize: !!l.feather?.prize, clean: this.clean });
+    this.registry.set('result', { mask, landed: this.landed, total: l.nests.length, perfects: this.perfects, wanted: l.perfect, feather: (l.feather?.hop ?? 0) + 1, prize: !!l.feather?.prize, gift: !l.feather, clean: this.clean });
     this.skipFrom = Infinity;
     this.villain?.leave();
     this.flood?.leave();
@@ -751,14 +750,12 @@ export default class GameScene extends Phaser.Scene {
 
   celebrate(nest, hatched, first, reunion, last) {
     const l = this.level, i = this.levelIndex;
-    if (!reunion) this.banner(330, 'SAFE AND SOUND!', '#ffe08a', 76);
+    if (!reunion) this.banner(330, l.wander ? 'YOU MADE IT!' : 'SAFE AND SOUND!', '#ffe08a', 76);
     this.audio.milestone(5);
     this.cameras.main.flash(160, 255, 236, 170);
     [0, 220, 440].forEach((d, k) => this.time.delayedCall(d, () => this.burst(nest.x + (k - 1) * 90, nest.baseY - 60, true, 0xffe9a8)));
     if (hatched >= 0) this.hatch(hatched, nest);
-    const steal = i === 0 && first;
-    if (steal) this.passBy(nest);
-    const ms = isEnding(l) ? this.family.ending(nest) : reunion ? this.family.reunion(nest, this.passenger) : steal ? 2400 : 1100;
+    const ms = isEnding(l) ? this.family.ending(nest) : reunion ? this.family.reunion(nest, this.passenger) : l.wander ? 1500 : 1100;
     if (reunion) this.passenger = null;
     this.skipFrom = this.time.now + 1400; // a press after this goes straight to the results
     // the very end: the family portrait and THE END, then the results
@@ -1548,8 +1545,11 @@ export default class GameScene extends Phaser.Scene {
       this.banner(300, this.offBy < 0 ? 'TOO SOON! HOLD A LITTLE LONGER' : 'TOO LATE! LET GO A LITTLE SOONER', '#ffe9a8', 38);
     }
     const lives = this.registry.get('lives') || 0;
-    if (lives > 0) {
-      this.registry.set('lives', lives - 1);
+    // the first time through the first level a fall costs nothing, and a jump that keeps going wrong gets a wider nest
+    const free = this.guided;
+    if (free && [2, 3, 4].includes(this.missAt[this.landed]) && this.targetNest && !this.targetNest.spring) this.targetNest.grow(1.18);
+    if (lives > 0 || free) {
+      if (!free) this.registry.set('lives', lives - 1);
       this.audio.fail();
       this.cameras.main.shake(150, 0.004);
       this.popup(this.current.x, this.current.baseY - 120, 'SAVED!', '#c8f0a8', 40);
@@ -1615,6 +1615,7 @@ export default class GameScene extends Phaser.Scene {
   // The nest it throws to next is wider, with a lost egg asleep in it that wakes when ours lands there. Landing
   // there is a help, so it does not count toward the next glow; a perfect still counts as one.
   glowAfter(n, perfect, sprung) {
+    if (this.level?.wander) return; // no eggs to wake yet
     if (this.glowNest) {
       const woke = n === this.glowNest;
       this.glowNest = null; this.egg.setGlowing(false);

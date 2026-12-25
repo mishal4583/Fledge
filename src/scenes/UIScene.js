@@ -611,6 +611,10 @@ export default class UIScene extends Phaser.Scene {
     const mid = this.featherIcons[1];
     this.tweens.killTweensOf(mid);
     this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52).clearTint());
+    // a level without a floating feather shows the other two
+    mid.setVisible(!lv.gift);
+    [0, 2].forEach((i) => this.featherIcons[i].setX(lv.gift ? [66, 0, 154][i] : [40, 0, 180][i]));
+    this.featherNote.setX(lv.gift ? 154 : 180);
     if (lv.missed) mid.setTexture('feather_full').setDisplaySize(52, 52).setTint(0xff3b30); // the floating feather got away
     if (lv.missed && !this.wasMissed && !CALM) this.tweens.add({ targets: mid, scale: mid.scale * 1.5, duration: 180, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
     this.wasMissed = lv.missed;

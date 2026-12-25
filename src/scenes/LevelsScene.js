@@ -4,7 +4,7 @@ import { WORLDS } from '../utils/Worlds.js';
 import { LEVELS, firstOf, sizeOf, isLast } from '../utils/Levels.js';
 import { villainOf } from '../utils/Villains.js';
 import { Save } from '../utils/SaveStore.js';
-import { chickTex, familyOf, foundHome, heroTex, isEnding, isReunion, isStolen, lostTex, secondHalf, memoryOf, memoryPieces, memoryDone } from '../utils/Story.js';
+import { chickTex, familyOf, foundHome, heroTex, isEnding, isReunion, isStolen, lostTex, secondHalf, memoryOf, memoryPieces, memoryDone, rememberedOf } from '../utils/Story.js';
 import { fetchStory } from '../utils/Cutscenes.js';
 import { label, panel, button, icon, tappable, CREAM, INK } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
@@ -191,7 +191,7 @@ export default class LevelsScene extends ScreenScene {
     c.add(this.textures.exists(key) ? this.add.image(360, 600, key).setDisplaySize(w, h) : this.add.rectangle(360, 600, w, h, 0x3a2a50));
     this.veil(c, 360, 600, w, h, pieces);
     const done = got === pieces.length * 3;
-    c.add(label(this, 360, 834, done ? 'REMEMBERED! A PIECE OF WHO HE IS' : `${got} OF ${pieces.length * 3} FEATHERS: EACH ONE\nBRINGS BACK A PIECE`, 30, INK, { align: 'center' }));
+    c.add(label(this, 360, 834, done ? 'REMEMBERED!\n' + rememberedOf(world) : `${got} OF ${pieces.length * 3} FEATHERS: EACH ONE\nBRINGS BACK A PIECE`, 30, INK, { align: 'center' }));
     button(this, c, 360, 930, 300, 92, { text: 'CLOSE', size: 38, onTap: () => this.closeModal() });
     this.focus.ring.clear();
   }

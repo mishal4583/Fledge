@@ -105,7 +105,7 @@ export default class LevelResults {
         pic.setScale(0);
         this.ui.tweens.add({ targets: pic, scale: size, delay: 200 + k * 220, duration: 380, ease: 'Back.easeOut' });
       }
-      under.setText(['ARRIVED', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : k === 1 ? ALERT : CREAM).setStroke('#ffffff', k === 1 && !has ? 7 : 0);
+      under.setText(['ARRIVED', r.gift ? 'GIFT' : has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : k === 1 ? ALERT : CREAM).setStroke('#ffffff', k === 1 && !has ? 7 : 0);
     });
     this.note.setVisible(won);
     if (won) {

@@ -1,5 +1,5 @@
 // Plays story scenes (utils/Cutscenes.js) like a puppet theatre: a painted backdrop the camera glides across,
-// cut-outs moved on top, effects drawn here, dark film bars, one title. A tap goes to the next shot, SKIP (or Esc)
+// cut-outs moved on top, effects drawn here, one title. The picture fills every shape of screen (see place). A tap goes to the next shot, SKIP (or Esc)
 // ends it all. It runs over the game, which waits paused underneath, or from the storybook.
 //   data: { ids: scene ids in order, back: 'Game' (resume it) or a screen to go back to, done: called after, world }
 import { FONT } from '../utils/Constants.js';
@@ -10,8 +10,12 @@ import { shots, sceneById, keysOf, ROLL, fetchStory, freeStory } from '../utils/
 const FADE = 170;        // ms through black between shots
 const TAP_GUARD = 280;   // a shot cannot be tapped away sooner (a double tap would skip two)
 const WAIT = 1400;       // how long the first pictures are waited for; after that the missing ones are left out
-const WAIT_NEW = 3200;   //  ... at a new player's first launch (the opening is all there is to see)
-const BAR = 0.075;       // the film bars, as a part of the screen's height
+const WAIT_NEW = 3200;   //  ... for the opening (after it the other scenes make sense)
+// The scenes are framed for these shapes. A taller or a wider screen shows the same cast, not a closer cut of it:
+// what it has room for beyond the painting is the painting again, mirrored, so that it runs on without a seam.
+const TALLEST = (16 / 9) * 1.06, WIDEST = (16 / 9) * 1.1;
+const EDGE = 40;         // everything reaches this far past the screen's edges, which a shaking picture would show
+const ABOVE = 0.4;       // how much of the extra height is above the picture (below it are the words)
 // where the stolen egg sits in a carrying picture's cage (and a friend beside it), on its 384 x 512 canvas
 const CAGE_EGG = [272, 174, 36], CAGE_FRIEND = [300, 170, 44];
 // weather and effects drawn with dots: colour, how many a second, size, speed [x, y], life, alpha, blend
@@ -41,7 +45,7 @@ export default class StoryScene extends Phaser.Scene {
     this.icons();
     this.stage = this.add.container(0, 0);
     this.fx = this.add.container(0, 0).setDepth(10);
-    this.bars = [0, 1].map(() => this.add.rectangle(0, 0, 10, 10, 0x000000).setOrigin(0).setDepth(20));
+    this.shade = this.add.image(0, 0, 'st_shade').setOrigin(0, 1).setDepth(20).setAlpha(0); // behind the words
     this.skipBtn = this.add.container(0, 0).setDepth(30);
     const pill = this.add.graphics().fillStyle(0x000000, 0.45).fillRoundedRect(-82, -32, 164, 64, 32).lineStyle(3, 0xffffff, 0.5).strokeRoundedRect(-82, -32, 164, 64, 32);
     this.skipBtn.add([pill, this.add.text(0, 0, 'SKIP  \u203a', { fontFamily: FONT, fontSize: '32px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5)]);
@@ -67,7 +71,7 @@ export default class StoryScene extends Phaser.Scene {
     // The pictures: anything not on its way already is fetched here, and the first scene's are waited for a moment.
     fetchStory(this, this.ids.flatMap(keysOf));
     this.firstKeys = this.ids.length ? keysOf(this.ids[0]) : [];
-    this.waitMs = this.ids[0] === 'open' && Save.isNew ? WAIT_NEW : WAIT;
+    this.waitMs = this.ids[0] === 'open' ? WAIT_NEW : WAIT;
     this.waitUntil = null; // counted from the first frame: the clock is not running yet in create
     this.waiting = true;
   }
@@ -87,24 +91,66 @@ export default class StoryScene extends Phaser.Scene {
   // ---- screen ----
 
   layout() {
-    const { w, h } = view, bar = Math.round(h * BAR);
-    this.bars[0].setPosition(0, 0).setSize(w, bar);
-    this.bars[1].setPosition(0, h - bar).setSize(w, bar);
+    const { w, h } = view, big = this.big();
+    this.shade.setPosition(-EDGE, h + EDGE).setDisplaySize(w + 2 * EDGE, h * 0.34 + EDGE);
     this.cover.setSize(w, h);
     this.wait.setPosition(w / 2, h / 2);
-    this.skipBtn.setPosition(w - 112, Math.max(bar + 52, hudInset() + 150));
-    this.title?.setPosition(w / 2, h - bar - 92);
-    this.caption?.setPosition(w / 2, this.captionY()).setWordWrapWidth(Math.min(w - 80, 900));
+    this.skipBtn.setScale(big).setPosition(w - 112 * big, hudInset() + (big > 1 ? 80 : 150));
+    this.words();
+    if (this.fxSize) this.fx.setScale(w / this.fxSize[0], h / this.fxSize[1]); // turned round in the middle of a shot
+    if (this.rolled) this.rolled.setScale(1 / this.fx.scaleX, 1 / this.fx.scaleY); // (but never stretch words)
     if (this.cam) this.place();
   }
 
-  // the camera: the backdrop always covers the screen (a tall one only the middle of a wide screen)
+  // a wide screen is often a phone on its side: everything on it is smaller, so words and button are bigger
+  big() { return view.w > view.h ? 1.35 : 1; }
+
+  // the words: the narration at the very bottom, the title over it
+  words() {
+    const { w, h } = view, big = this.big(), foot = h - 56 - hudInset() / 2;
+    this.caption?.setFontSize(40 * big).setPosition(w / 2, foot);
+    if (this.caption) this.wrap(this.caption, Math.min(w - 80, 900 * big));
+    this.title?.setPosition(w / 2, foot - (this.caption ? this.caption.height + 8 : 0) - this.title.displayHeight / 2);
+  }
+
+  // lines of about the same length, not one word left over for the last
+  wrap(t, width) {
+    const lines = () => t.getWrappedText().length, n = t.setWordWrapWidth(width) && lines();
+    if (n < 2) return;
+    let best = width;
+    for (let k = width - 24; k > width / 2 && t.setWordWrapWidth(k) && lines() === n; k -= 24) best = k;
+    t.setWordWrapWidth(best);
+  }
+
+  // The camera. `frame` is the part of the screen the shot is framed for; the painting covers it, and beyond it
+  // the screen shows more of the painting where there is any, else its mirror image.
   place() {
-    const { w, h } = view, bg = this.bg, W = bg.width, H = bg.height, c = this.cam;
-    const fit = this.shot.column ? Math.max(Math.min(w, 960) / W, h / H) : Math.max(w / W, h / H);
-    const s = fit * c.z;
-    const along = (size, full, mid) => (full <= size ? (size - full) / 2 : Phaser.Math.Clamp(size / 2 - mid * full, size - full, 0));
-    this.stage.setScale(s).setPosition(along(w, W * s, c.x), along(h, H * s, c.y));
+    const { w, h } = view, W = this.bg.width, H = this.bg.height, c = this.cam;
+    const fw = Math.min(w, h * WIDEST), fh = Math.min(h, w * TALLEST);
+    const s = Math.max(fw / W, fh / H) * c.z;
+    const along = (size, frame, before, full, mid) => {
+      const spare = size - full;
+      return Phaser.Math.Clamp((size - frame) * before + frame / 2 - mid * full, Math.min(0, spare), Math.max(0, spare));
+    };
+    const x = along(w, fw, 0.5, W * s, c.x), y = along(h, fh, ABOVE, H * s, c.y);
+    this.stage.setScale(s).setPosition(x, y);
+    this.mirrors.forEach((m) => m.setVisible((m.i < 0 ? x > -EDGE : m.i > 0 ? x + W * s < w + EDGE : true) && (m.j < 0 ? y > -EDGE : m.j > 0 ? y + H * s < h + EDGE : true)));
+  }
+
+  // the painting, and its mirror images all round it
+  backdrop(key) {
+    const back = this.add.container(0, 0);
+    this.stage.add(back);
+    this.mirrors = [];
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      if (!i && !j) continue;
+      const m = this.add.image(0, 0, key).setOrigin(0).setFlip(!!i, !!j);
+      m.setPosition(i * (m.width - 1), j * (m.height - 1)); // (a hair under each other: no gap between them)
+      m.i = i; m.j = j;
+      back.add(m); this.mirrors.push(m);
+    }
+    this.bg = this.add.image(0, 0, key).setOrigin(0);
+    back.add(this.bg);
   }
 
   // ---- playing ----
@@ -138,13 +184,8 @@ export default class StoryScene extends Phaser.Scene {
     this.shotAt = this.time.now;
     this.cover.setAlpha(1);
     this.tweens.add({ targets: this.cover, alpha: 0, duration: FADE });
-    this.bg = this.add.image(0, 0, this.pick(this.bgOf(s))).setOrigin(0);
-    this.stage.add(this.bg);
-    if (s.column) { // beside a tall picture on a wide screen: the same picture, blurred by size and dimmed
-      const { w, h } = view, side = this.add.image(w / 2, h / 2, this.bg.texture.key).setTint(0x3a3a52).setAlpha(0.8);
-      this.side = side.setScale(Math.max(w / side.width, h / side.height) * 1.1).setDepth(-1);
-      this.tweens.add({ targets: side, y: h / 2 - h * 0.6, duration: s.ms + FADE, ease: 'Sine.easeInOut' });
-    }
+    this.backdrop(this.pick(this.bgOf(s)));
+    this.fxSize = [view.w, view.h]; this.fx.setScale(1);
     const [a, b] = s.cam;
     this.cam = { x: a[0], y: a[1], z: a[2] };
     this.tweens.add({ targets: this.cam, x: b[0], y: b[1], z: b[2], duration: s.ms + FADE, ease: 'Sine.easeInOut' });
@@ -155,8 +196,10 @@ export default class StoryScene extends Phaser.Scene {
     (s.flash || []).forEach((ms) => this.time.delayedCall(ms, () => this.cameras.main.flash(200, 255, 240, 210)));
     (s.shake || []).forEach((ms) => this.time.delayedCall(ms, () => this.cameras.main.shake(280, 0.008)));
     (s.sound || []).forEach(([ms, name]) => this.time.delayedCall(ms, () => this.audio?.[name]?.()));
-    if (s.title) this.showTitle(s);
     if (s.say) this.narrate(s.say);
+    if (s.title) this.showTitle(s);
+    this.words();
+    this.tweens.add({ targets: this.shade, alpha: s.say || s.title ? 1 : 0, duration: 350 });
     this.time.delayedCall(s.ms, () => this.next());
   }
 
@@ -167,7 +210,8 @@ export default class StoryScene extends Phaser.Scene {
     this.fx.removeAll(true);
     this.title?.destroy(); this.title = null;
     this.caption?.destroy(); this.caption = null;
-    this.side?.destroy(); this.side = null;
+    this.shade.setAlpha(0);
+    this.fxSize = null; this.rolled = null;
     this.cameras.main.resetFX();
     this.shot = null; this.cam = null;
   }
@@ -185,6 +229,7 @@ export default class StoryScene extends Phaser.Scene {
         if (this.over) {
           ['Game', 'UI'].forEach((k) => { if (this.scene.isPaused(k)) this.scene.resume(k); });
           this.registry.set('state', 'playing');
+          this.clear(); // (its last picture is let go too: see freeStory)
           this.scene.stop();
           this.scene.get('Game')?.afterStory?.();
           done?.();
@@ -306,24 +351,18 @@ export default class StoryScene extends Phaser.Scene {
     this.tweens.add({ targets: c, scale: 0, delay: at + ms, duration: 200, ease: 'Quad.easeIn' });
   }
 
-  // a line of narration, under the SKIP button, like the words of a picture book
-  captionY() { return Math.max(Math.round(view.h * BAR) + 52, hudInset() + 150) + 96; }
-
+  // a line of narration, at the foot of the picture as in a picture book
   narrate(text) {
-    const { w } = view;
-    this.caption = this.add.text(w / 2, this.captionY(), text, {
-      fontFamily: FONT, fontSize: '40px', fontStyle: 'italic 700', color: '#fff8e0', align: 'center',
-      wordWrap: { width: Math.min(w - 80, 900) },
-    }).setOrigin(0.5, 0).setDepth(25).setStroke('#2a1a08', 9).setShadow(0, 4, '#000000', 8, true, true).setAlpha(0);
+    this.caption = this.add.text(0, 0, text, { fontFamily: FONT, fontSize: '40px', fontStyle: 'italic 700', color: '#fff8e0', align: 'center' })
+      .setOrigin(0.5, 1).setDepth(25).setStroke('#2a1a08', 9).setShadow(0, 4, '#000000', 8, true, true).setAlpha(0);
     this.tweens.add({ targets: this.caption, alpha: 1, duration: 450, delay: 250 });
   }
 
   showTitle(s) {
-    const { w, h } = view;
     const logo = s.logo && this.textures.exists('logo');
-    this.title = logo ? this.add.image(w / 2, h - Math.round(h * BAR) - 92, 'logo').setScale(0.8)
-      : this.add.text(w / 2, h - Math.round(h * BAR) - 92, s.title, { fontFamily: FONT, fontSize: '68px', fontStyle: '800', color: '#ffe08a' })
-        .setOrigin(0.5).setStroke('#2a1a08', 12).setShadow(0, 4, '#000000', 8, true, true);
+    this.title = logo ? this.add.image(0, 0, 'logo').setScale(0.8)
+      : this.add.text(0, 0, s.title, { fontFamily: FONT, fontSize: '68px', fontStyle: '800', color: '#ffe08a' })
+        .setOrigin(0.5).setStroke('#2a1a08', 12).setShadow(0, 4, '#000000', 8, true, true).setScale(this.big());
     if (logo) this.scene.get('Game')?.logo?.destroy(); // shown here: not again over the first throw
     this.title.setDepth(25).setAlpha(0);
     this.tweens.add({ targets: this.title, alpha: 1, duration: 360, delay: 200 });
@@ -336,11 +375,11 @@ export default class StoryScene extends Phaser.Scene {
     const { w, h } = view;
     if (DOTS[name]) { this.dots(DOTS[name], ms); return; }
     if (name === 'dark') {
-      const r = this.add.rectangle(0, 0, w, h, 0x0a0824).setOrigin(0).setAlpha(0);
+      const r = this.add.rectangle(-EDGE, -EDGE, w + 2 * EDGE, h + 2 * EDGE, 0x0a0824).setOrigin(0).setAlpha(0);
       this.fx.add(r);
       this.tweens.add({ targets: r, alpha: 0.42, duration: 700 });
     } else if (name === 'light') { // the light comes back: darkness lifts and a warm glow spreads
-      const r = this.add.rectangle(0, 0, w, h, 0x0a0824).setOrigin(0).setAlpha(0.6);
+      const r = this.add.rectangle(-EDGE, -EDGE, w + 2 * EDGE, h + 2 * EDGE, 0x0a0824).setOrigin(0).setAlpha(0.6);
       const g = this.add.image(w / 2, h * 0.35, 'dot').setTint(0xffd27a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setScale(Math.max(w, h) / 30);
       this.fx.add([r, g]);
       this.tweens.add({ targets: r, alpha: 0, duration: ms * 0.7 });
@@ -349,20 +388,22 @@ export default class StoryScene extends Phaser.Scene {
       const lids = [0, 1].map((k) => this.add.rectangle(0, k ? h / 2 : 0, w, h / 2, 0x000000).setOrigin(0));
       const crack = this.add.rectangle(0, h / 2 - 2, w, 4, 0xfff3c4).setOrigin(0).setAlpha(0);
       this.fx.add([...lids, crack]);
-      this.tweens.add({ targets: crack, alpha: 1, duration: 300, delay: 200, yoyo: true, hold: 200 });
-      this.tweens.add({ targets: lids[0], y: -h / 2, duration: 900, delay: 700, ease: 'Sine.easeInOut' });
-      this.tweens.add({ targets: lids[1], y: h, duration: 900, delay: 700, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: crack, alpha: 1, duration: 250, delay: 100, yoyo: true, hold: 100 });
+      this.tweens.add({ targets: lids[0], y: -h / 2, duration: 650, delay: 400, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: lids[1], y: h, duration: 650, delay: 400, ease: 'Sine.easeInOut' });
     } else if (name === 'vignette') {
-      const v = this.add.image(w / 2, h / 2, 'st_vignette').setDisplaySize(w, h).setAlpha(0);
+      const v = this.add.image(w / 2, h / 2, 'st_vignette').setDisplaySize(w + 2 * EDGE, h + 2 * EDGE).setAlpha(0);
       this.fx.add(v);
       this.tweens.add({ targets: v, alpha: 1, duration: 500 });
     } else if (name === 'roll') {
       // the worlds and their thieves, one after another, above the title
       this.fx.add(this.add.rectangle(0, 0, w, h, 0x000000).setOrigin(0).setAlpha(0.5));
-      const gap = Math.min(64, (h * 0.5) / ROLL.length), top = h * 0.5 - (gap * ROLL.length) / 2 - 40;
+      const gap = Math.min(64, (h * 0.5) / ROLL.length), top = -(gap * ROLL.length) / 2 - 40;
+      this.rolled = this.add.container(w / 2, h / 2);
+      this.fx.add(this.rolled);
       ROLL.forEach((line, i) => {
-        const t = this.add.text(w / 2, top + i * gap, line, { fontFamily: FONT, fontSize: '36px', fontStyle: '800', color: '#fff3d0' }).setOrigin(0.5).setStroke('#2a1a08', 8).setAlpha(0);
-        this.fx.add(t);
+        const t = this.add.text(0, top + i * gap, line, { fontFamily: FONT, fontSize: '36px', fontStyle: '800', color: '#fff3d0' }).setOrigin(0.5).setStroke('#2a1a08', 8).setAlpha(0);
+        this.rolled.add(t);
         this.tweens.add({ targets: t, alpha: 1, delay: 200 + i * 220, duration: 300 });
       });
     }
@@ -386,7 +427,8 @@ export default class StoryScene extends Phaser.Scene {
     this.fx.add(p);
   }
 
-  // drawn pictures the scenes use: an angry mark, a question mark, and the dark edge round the screen
+  // drawn pictures the scenes use: an angry mark, a question mark, the dark edge round the screen, the shade behind words
+  // (not a power of two in size, or its lower edge would show as a line along its upper one)
   icons() {
     const tex = (key, w, h, draw) => {
       if (this.textures.exists(key)) return;
@@ -403,6 +445,11 @@ export default class StoryScene extends Phaser.Scene {
     tex('st_ask', 64, 96, (c) => {
       c.font = '800 88px "Baloo 2", "Trebuchet MS", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.lineWidth = 10; c.strokeStyle = '#4a2a0c'; c.strokeText('?', 32, 52); c.fillStyle = '#ffe08a'; c.fillText('?', 32, 52);
+    });
+    tex('st_shade', 10, 130, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      [[0, 0], [0.35, 0.2], [0.7, 0.55], [1, 0.8]].forEach(([k, a]) => g.addColorStop(k, `rgba(12,8,24,${a})`));
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
     });
     tex('st_vignette', 256, 256, (c, w, h) => {
       const g = c.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.72);
