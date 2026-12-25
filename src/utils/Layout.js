@@ -19,8 +19,10 @@ export const showsSides = () => view.ox >= 24;
 // design's own top), clear of notches and of YouTube's buttons; only extreme shapes move it up.
 export const hudInset = () => Math.min(view.oy / 2, 140);
 
-// Where the pause button is: x in column coordinates, y below the HUD's top.
-export const pauseSpot = () => (isWide() ? { x: 1156, y: 62, size: 128, scale: 1.3 } : { x: GAME_W - 66, y: 168, size: 100, scale: 1 });
+// Where the pause button is: x in column coordinates, y below the HUD's top. trail: in a level the nest trail lies
+// under the panels, and what comes after it is LOWER down.
+export const LOWER = 56;
+export const pauseSpot = (trail = false) => (isWide() ? { x: 1156, y: 62, size: 128, scale: 1.3 } : { x: GAME_W - 66, y: 168 + (trail ? LOWER : 0), size: 100, scale: 1 });
 
 export function measure(el) {
   const pw = el && el.clientWidth, ph = el && el.clientHeight;

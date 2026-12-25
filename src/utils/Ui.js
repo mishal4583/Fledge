@@ -159,6 +159,13 @@ export function panel(scene, parent, x, y, w, h, kind = 'wood', { sprigs = false
   return img;
 }
 
+// Did this press begin here, on the same button as it was before its screen was drawn again (ScreenScene.create)?
+function carried(c, w, h, p) {
+  if (c.scene.carried == null || c.scene.carried !== p.downTime) return false;
+  const at = c.scene.cameras.main.getWorldPoint(p.downX, p.downY), m = c.getWorldTransformMatrix();
+  return Math.abs(at.x - m.tx) <= w / 2 && Math.abs(at.y - m.ty) <= h / 2;
+}
+
 // Makes a container react like a button: hover, pressed, and only to a press that began on it.
 export function tappable(c, w, h, onTap, { enabled = () => true, tint = () => {} } = {}) {
   let pressed = false;
@@ -167,7 +174,7 @@ export function tappable(c, w, h, onTap, { enabled = () => true, tint = () => {}
     .on('pointerover', () => { if (enabled()) look(1.03, 0xfff2cc); })
     .on('pointerout', () => { pressed = false; look(1); })
     .on('pointerdown', () => { if (enabled()) { pressed = true; look(0.96, 0xd9c49a); } })
-    .on('pointerup', () => { if (!pressed) return; pressed = false; look(1); onTap?.(); });
+    .on('pointerup', (p) => { if (!pressed && !(enabled() && carried(c, w, h, p))) return; pressed = false; look(1); onTap?.(); });
   return c;
 }
 

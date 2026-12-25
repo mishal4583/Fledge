@@ -34,7 +34,8 @@ export default class AudioManager {
   }
   init() {
     if (!this.enabled || this.paused) return;
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // ('suspended', or on an iPhone 'interrupted', after a call)
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();

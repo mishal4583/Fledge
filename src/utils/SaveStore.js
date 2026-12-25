@@ -1,6 +1,6 @@
 import { STORAGE_KEY, SKINS, BIRDS, storageGet, storageSet } from './Constants.js';
 import { goalsFor, GOAL_NEST_REWARD } from './Goals.js';
-import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG, met } from './Designs.js';
+import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG, MYSTERY_DAYS, met } from './Designs.js';
 import { YT } from './YTSdk.js';
 import { LEVELS, oldStepOf, reunionOf } from './Levels.js';
 import { WORLDS, worldOfUid } from './Worlds.js';
@@ -64,7 +64,7 @@ export const parseSave = (raw) => {
     nest: clean(obj.nest),                  // the nest you sit in: 0 = the world's, 1+d = nest design d
     seenBirds: clean(obj.seen && obj.seen.b), seenEggs: clean(obj.seen && obj.seen.e), seenNests: clean(obj.seen && obj.seen.n),
     worldNests: Array.isArray(obj.wn) ? obj.wn.slice(0, 16).map(clean) : [],
-    goalsDone: clean(obj.gd), streakBest: clean(obj.sb),
+    goalsDone: clean(obj.gd), streakBest: clean(obj.sb), comboBest: clean(obj.cb),
     // Journey: one number per level id, the feathers won there (jl); saves from before kept it by place (jm, see moveJourney)
     ...(() => {
       const old = masks(obj.jm, 256), moved = !Array.isArray(obj.jl);
@@ -79,11 +79,19 @@ export const parseSave = (raw) => {
         moved: moved && old.some(Boolean), // written back at once in the new form
       };
     })(),
+    // The mystery egg: [the last day flown, the days flown before it (bit k = k days earlier), how many eggs opened].
+    // A save from before it starts with the days of its streak, short of a whole egg.
+    mystery: Array.isArray(obj.my) ? [clean(obj.my[0]), clean(obj.my[1]) & 127, clean(obj.my[2])]
+      : [clean(s.l), (1 << Math.min(MYSTERY_DAYS - 1, clean(s.n))) - 1, 0],
     scenes: Array.isArray(obj.sc) ? obj.sc.slice(0, 8).map((n) => clean(n) & SCENE_MASK) : [], // story scenes seen, 30 a number
   };
 };
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-const masks = (list, n) => (Array.isArray(list) ? list.slice(0, n).map((m) => clean(m) & 7) : []);
+const masks = (list, n) => (Array.isArray(list) ? list.slice(0, n).map((m) => clean(m) & 15) : []); // (8: won once without a fall)
+const days = (m) => { let n = 0; for (; m; m >>= 1) n += m & 1; return n; };
+// a mystery egg's days as seen on day d: those within the seven days up to it
+const since = ([last, m], d) => (d - last > 6 ? 0 : (m << Math.max(0, d - last)) & 127);
+export const MYSTERY_NESTS = 15;
 const bits = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1);
 
 // Level progress is kept by level id (Levels.js), so adding a world never moves anyone's progress. Saves from before
@@ -117,6 +125,8 @@ export const Save = {
   seenBirds: 0, seenEggs: 0, seenNests: 0, // how many the player has looked at, for the "new" dots
   worldNests: [],                 // most nests landed in each world in one visit
   goalsDone: 0, streakBest: 0,    // lifetime counts that later designs unlock from
+  mystery: [0, 0, 0],             // the mystery egg's days (see parseSave)
+  comboBest: 0,                   // the most perfect landings in a row, anywhere
   journey: [],                    // per level id, feathers won: 1 reached home, 2 the floating one, 4 perfects
   oldJourney: [],                 // the version 2 list, kept untouched for older builds (see moveJourney)
   featherBest: 0,                 // the most feathers ever held
@@ -149,9 +159,22 @@ export const Save = {
   // Brand-new player: nothing has ever been played (so the game can open straight into a run).
   get isNew() { return this.best === 0 && this.nests === 0 && this.streakN === 0 && this.dailyBestRaw === 0 && !this.journey.some(Boolean); },
 
+  // ---- the mystery egg: a daily run on any five days of seven opens one ----
+  get mysteryN() { return this.mystery[2]; },
+  get mysteryDays() { return days(since(this.mystery, dayNumber())); },
+  // Today is flown (d), or a stored save has come in: open the egg if its days are complete.
+  // The first two hold an egg to wear; after those there are nests toward the next bird in it.
+  _openMystery(d = 0) {
+    if (d) this.mystery = [d, since(this.mystery, d) | 1, this.mystery[2]];
+    if (days(this.mystery[1]) < MYSTERY_DAYS) return;
+    this.mystery = [this.mystery[0], 0, this.mystery[2] + 1];
+    if (this.mystery[2] > 2) for (let k = 0; k < MYSTERY_NESTS; k++) this.addNest();
+  },
+
   // ---- journey ---- (i: the level's place in LEVELS; what is kept is by its id)
   feathers(i) { return LEVELS[i] ? this.journey[LEVELS[i].id] || 0 : 0; },
   levelDone(i) { return (this.feathers(i) & 1) !== 0; },
+  cleanRun(i) { return (this.feathers(i) & 8) !== 0; }, // won once from the first nest to the last without a fall
   // open once the one before is done; a level done stays open, so a world added before where you are never blocks you
   levelOpen(i) { return i === 0 || this.levelDone(i - 1) || this.levelDone(i); },
   // the first level not yet finished (count = how many levels there are)
@@ -241,7 +264,13 @@ export const Save = {
       this.failLevel = st.failLevel; this.fails = st.fails;
     }
     this.streakBest = Math.max(this.streakBest, st.streakBest, st.streakN); // saves from before it was kept
+    this.comboBest = Math.max(this.comboBest, st.comboBest);
     this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
+    { // the days of the save that has opened more eggs; the days of both when they are level
+      const a = this.mystery, b = st.mystery, d = Math.max(a[0], b[0]);
+      this.mystery = a[2] === b[2] ? [d, since(a, d) | since(b, d), a[2]] : a[2] > b[2] ? a : b;
+      this._openMystery();
+    }
     if (st.goalDay > this.goalDay) { this.goalDay = st.goalDay; this.goalProg = st.goalProg; }
     else if (st.goalDay === this.goalDay) {
       Object.keys(st.goalProg).forEach((k) => { this.goalProg[k] = Math.max(this.goalProg[k] || 0, st.goalProg[k]); });
@@ -290,6 +319,7 @@ export const Save = {
     this.streakN = this.streakLast === t - 1 ? this.streakN + 1 : 1;
     this.streakLast = t;
     this.streakBest = Math.max(this.streakBest, this.streakN);
+    this._openMystery(t);
     this._markExtra();
   },
 
@@ -392,6 +422,13 @@ export const Save = {
     this._markExtra();
   },
 
+  // n perfect landings in a row: true when that has never been done before
+  combo(n) {
+    if (n <= this.comboBest) return false;
+    this.comboBest = n;
+    this._markExtra();
+    return true;
+  },
   _markExtra() { this._touched = !this.loaded; this._markDirty(); },
   _markDirty() {
     this._dirty = true;
@@ -418,7 +455,7 @@ export const Save = {
       nest: this.nestIdx,
       seen: { b: this.seenBirds, e: this.seenEggs, n: this.seenNests },
       wn: Array.from(this.worldNests, (n) => n || 0),
-      gd: this.goalsDone, sb: this.streakBest,
+      gd: this.goalsDone, sb: this.streakBest, cb: this.comboBest, my: this.mystery,
       jl: Array.from(this.journey, (m) => m || 0),
       jm: Array.from(this.oldJourney, (m) => m || 0),
       fb: this.featherBest,

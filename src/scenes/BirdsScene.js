@@ -15,25 +15,26 @@ export default class BirdsScene extends ScreenScene {
     this.header('MY BIRDS', Save.birds + '/' + BIRDS.length);
     const picked = Save.companion;
 
-    // four to a row; a friend not yet freed sits behind the bars of its thief's cage, with the world it waits in
+    // five to a row; a friend not yet freed sits behind the bars of its thief's cage, with the world it waits in
     BIRDS.forEach((b, i) => {
-      const row = Math.floor(i / 4), x = 96 + (i % 4) * 176, y = 250 + row * 222;
+      const row = Math.floor(i / 5), x = 88 + (i % 5) * 136, y = 250 + row * 222;
       const got = Save.hasBird(i), mine = i === picked, friend = b.friend !== undefined;
-      const card = this.press(row < 2 ? top : bottom, x, y, 166, 208, {
+      const card = this.press(row < 2 ? top : bottom, x, y, 130, 208, {
         kind: mine ? 'honey' : 'wood', radius: 28,
         onTap: () => {
           if (got) { Save.setBird(mine ? 0 : i + 1); this.redraw(); } else this.tweens.add({ targets: card.c, angle: { from: -4, to: 4 }, duration: 70, yoyo: true, repeat: 2, onComplete: () => card.c.setAngle(0) });
         },
       });
-      const pic = this.add.image(0, mine ? -10 : -20, 'bird' + i).setDisplaySize(mine ? 104 : 120, mine ? 104 : 120);
+      const pic = this.add.image(0, mine ? -10 : -20, 'bird' + i).setDisplaySize(mine ? 92 : 104, mine ? 92 : 104);
       if (!got) pic.setTint(0x14200c).setAlpha(0.55);
       const ink = mine ? INK : CREAM;
-      card.c.add([pic, label(this, 0, 70, got ? b.name : friend ? WORLDS[b.friend].name : (b.at - Save.nests) + ' NESTS', got ? 24 : 21, ink)]);
+      const fitted = (t) => t.setScale(Math.min(1, 114 / t.width));
+      card.c.add([pic, fitted(label(this, 0, 70, got ? b.name : friend ? WORLDS[b.friend].name : (b.at - Save.nests) + ' NESTS', got ? 24 : 21, ink))]);
       if (!got && friend) {
         const bars = this.add.image(0, -16, 'cage');
-        card.c.add(bars.setScale(124 / bars.height));
+        card.c.add(bars.setScale(110 / bars.height));
       }
-      if (mine) card.c.add(label(this, 0, -84, 'WITH YOU', 24, INK));
+      if (mine) card.c.add(fitted(label(this, 0, -84, 'WITH YOU', 24, INK)));
     });
 
     const next = Save.nextBird;

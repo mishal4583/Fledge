@@ -189,6 +189,15 @@ const helpers = (w) => ({
   ],
 });
 
+// the friends round our egg on the nest; when there are many, the far ones sit higher, behind the others
+function company(friends, poses, act) {
+  const back = friends.length > 5 ? friends.filter((f, k) => k % 2) : [], front = friends.filter((f) => !back.includes(f));
+  const row = (list, y, h, wide) => list.map((f, k) => ({
+    k: [...poses.map((p) => f.id + p), 'bird' + f.i], x: 0.5 + (k / Math.max(1, list.length - 1) - 0.5) * wide, y: y + (k % 2) * (back.length ? 0.015 : 0.05), h, flip: k >= list.length / 2, act,
+  }));
+  return [...row(back, 0.435, 0.085, 0.15), ...row(front, 0.5, 0.1, 0.2)];
+}
+
 function other(w) {
   const v = villainOf(w), sky = WEATHER[at(w)];
   if (w === LAST) { // the friends sit round the last lights, and he swallows them
@@ -197,14 +206,14 @@ function other(w) {
       {
         bg: nestBg(w), ms: 2400, cam: [[0.5, 0.5, 1.05], [0.5, 0.5, 1.15]], fx: ['motes', 'fireflies'], title: 'STOLEN LIGHT',
         cast: [
-          ...friends.map((f, k) => ({ k: [f.id + '_sit', 'bird' + f.i], x: 0.4 + (k * 0.2) / Math.max(1, friends.length - 1), y: 0.5 + (k % 2) * 0.05, h: 0.1, flip: k % 2 === 1, act: 'bob' })),
+          ...company(friends, ['_sit'], 'bob'),
           { k: egg('brave'), x: 0.5, y: 0.53, h: 0.12 },
         ],
       },
       {
         bg: nestBg(w), ms: 2600, cam: [[0.5, 0.4, 1.0], [0.5, 0.45, 1.1]], fx: ['dark', 'vignette'], shake: [900], sound: [[300, 'whoosh'], [900, 'thunder']],
         cast: [
-          ...friends.map((f, k) => ({ k: [f.id + '_sad', f.id + '_sit', 'bird' + f.i], x: 0.4 + (k * 0.2) / Math.max(1, friends.length - 1), y: 0.5 + (k % 2) * 0.05, h: 0.1, flip: k % 2 === 1, act: 'shake' })),
+          ...company(friends, ['_sad', '_sit'], 'shake'),
           { k: egg('gasp'), x: 0.5, y: 0.53, h: 0.12, swap: [1600, egg('brave')] },
           { k: pose(w, 'carry'), x: 0.5, y: -0.3, h: 0.5, to: [0.5, 0.22, 900, 'Quad.easeOut'], act: 'laugh' },
         ],

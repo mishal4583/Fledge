@@ -1,6 +1,6 @@
 // The story, told on the way and without words: the egg does not know where it comes from. In every world it
 // brings two stolen little eggs home, one at the end of each half of the world, each to its own family. The first it frees from the thief's cage
-// at the start of the world, and in some worlds a young bird is locked up in there too: that friend carries the
+// at the start of the world, and a young bird is locked up in there too: that friend carries the
 // egg in its feet beside ours, and flies away free once it is home. The second the thief steals on the way, and
 // it has to be won back. They hatch among their family, the mark on its own shell lights up a little more, and
 // the parents show the way to the next world. At the end of the last one its own parents are waiting, and it

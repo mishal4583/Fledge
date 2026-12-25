@@ -115,6 +115,7 @@ export default class LevelsScene extends ScreenScene {
         c.add(this.add.image(x, k === 1 ? 66 : 58, mask & (1 << k) ? 'feather_full' : 'feather_empty').setDisplaySize(42, 42));
       });
     }
+    if (Save.cleanRun(index)) c.add(label(this, -46, -42, '★', 44, '#ffd23f', { stroke: '#4a2a0c', strokeThickness: 7 })); // won without a fall
     if (current) this.tweens.add({ targets: c, scale: 1.08, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const act = () => {
       if (open) { this.audio.init(); this.audio.pop(); this.play(index); } else this.tweens.add({ targets: c, x: at.x + 9, duration: 55, yoyo: true, repeat: 2 });

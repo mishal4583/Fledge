@@ -5,12 +5,14 @@ import { Save } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import { makeButton } from '../utils/Button.js';
 import { eggList, nestList } from '../utils/Eggs.js';
+import { MYSTERY_DAYS } from '../utils/Designs.js';
 import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
 import KeyFocus from '../utils/KeyFocus.js';
 import LevelResults from './LevelResults.js';
+import NestTrail from '../objects/NestTrail.js';
 import { LEVELS } from '../utils/Levels.js';
 import { villainOf } from '../utils/Villains.js';
-import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera } from '../utils/Layout.js';
+import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera, LOWER } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 
 const AD_EVERY_N_GAME_OVERS = 3;
@@ -72,6 +74,10 @@ export default class UIScene extends Phaser.Scene {
     this.stageTxt.setVisible(!this.inLevel);
     this.stageBar.setVisible(!this.inLevel);
     if (this.inLevel) { scoreLbl.setText('LEVEL'); this.bestLbl.setText('NESTS'); }
+
+    // the way through this world
+    this.trail = this.inLevel ? new NestTrail(this) : null;
+    if (this.trail) this.hud.add(this.trail.c);
 
     // extra-life indicator (small egg under the score panel)
     this.lifeP = this.piece();
@@ -139,15 +145,17 @@ export default class UIScene extends Phaser.Scene {
   relayout() {
     const wide = isWide();
     this.hud.y = hudInset() - view.oy / 2;
+    const low = this.inLevel ? LOWER : 0; // the nest trail lies between the panels and these
     const at = (c, x, y, scale = 1) => c.setPosition(x, y).setScale(scale);
     at(this.scoreP, wide ? -471 : 24, 24, wide ? 1.36 : 1);
     at(this.bestP, wide ? -471 : GAME_W - 234, wide ? 160 : 24, wide ? 1.36 : 1);
     at(this.stageP, wide ? -478 : 250, wide ? 296 : 24, wide ? 1.36 : 1);
-    at(this.lifeP, wide ? -438 : 58, wide ? 450 : 148);
-    const p = pauseSpot();
+    at(this.lifeP, wide ? -438 : 58, wide ? 450 : 148 + low);
+    const p = pauseSpot(this.inLevel);
     at(this.pauseP, p.x, p.y, p.scale);
-    at(this.comboP, GAME_W / 2, wide ? 52 : 154);
-    at(this.windP, GAME_W / 2, wide ? 110 : 217);
+    at(this.comboP, GAME_W / 2, (wide ? 52 : 154) + low);
+    at(this.windP, GAME_W / 2, (wide ? 110 : 217) + low);
+    if (this.trail) at(this.trail.c, 0, wide ? 58 : 159);
     at(this.goalsP, 890, 140);
     at(this.birdsP, 890, 376);
     at(this.sideJourney, -328 - (GAME_W / 2) * 0.62, 530, 0.62);
@@ -320,7 +328,9 @@ export default class UIScene extends Phaser.Scene {
     const daily = !!this.registry.get('daily');
     this.titleTxt.setText(this.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
     if (this.titleTxt.width > 450) this.titleTxt.setScale(450 / this.titleTxt.width);
-    this.overBestTxt.setText((daily ? 'TODAY\'S BEST  ' : 'BEST  ') + b);
+    this.overBestTxt.setText((daily ? 'TODAY\'S BEST  ' : 'BEST  ') + b + (daily ? '   ·   MYSTERY EGG  ' + (Save.mysteryN > this.mysteryAtStart ? 'OPEN!' : Save.mysteryDays + '/' + MYSTERY_DAYS)
+      : Save.comboBest >= 3 ? '   ·   ' + Save.comboBest + ' PERFECTS IN A ROW' : '')).setScale(1);
+    this.overBestTxt.setScale(Math.min(1, 480 / this.overBestTxt.width));
     // Only a strict personal best earns the banner (tying the old record doesn't); otherwise say how far off it is.
     const record = this.registry.get('newBest') && s > 0;
     if (record) this.newBestTxt.setText(daily ? 'NEW BEST TODAY!' : 'NEW BEST!').setColor(GOLD).setFontSize(40);
@@ -554,6 +564,7 @@ export default class UIScene extends Phaser.Scene {
 
   // the eggs and nests already owned, so a later unlock can be told apart
   rememberOwned() {
+    this.mysteryAtStart = Save.mysteryN;
     this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
     this.nestsOwned = new Set(nestList().filter((e) => e.open).map((e) => e.name));
   }
@@ -601,7 +612,7 @@ export default class UIScene extends Phaser.Scene {
     this.showSides();
   }
 
-  update() {
+  update(time, delta) {
     const r = this.registry;
     this.restarting = false;
     const n = r.get('landed') ?? 0;
@@ -615,6 +626,7 @@ export default class UIScene extends Phaser.Scene {
       this.showSides();
     }
     if (this.inLevel && r.get('lv')) this.showLevel(r.get('lv'));
+    if (this.trail && r.get('lv') && r.get('state') === 'playing') this.trail.update(r.get('lv'), Math.min(0.05, delta / 1000));
     const s = r.get('score') ?? 0;
     if (!this.inLevel && s !== this._s) {
       this._s = s;

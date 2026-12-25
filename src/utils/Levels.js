@@ -18,10 +18,14 @@
 //   swirl: a sand whirl: the gold spot drifts along the ring, at this speed      frost: frozen in, it takes two releases to break free
 //   fake: x of a second nest at the same height that is a trick and falls apart
 //   bolt: lightning strikes this nest every so many seconds, also while you sit in it
+//   cover: (with bolt) a big leaf over the nest keeps the lightning off: a place to wait
+//   prize: (with choice) the feather hangs over the harder nest of the two, and landing there wins it
 //   portal: (with spring, and like it) a wreath: in at one, out of another above the next nest     snow: a snowball off a ledge, at this speed
 //   acorn: boss levels: a perfect here hits the thief     net, tongue, shot: boss levels: what he throws across, at this speed
 // And for a whole level: chase { speed, push, from, dash } (dash: he dawdles and races in turns), flood { speed, from, rider } (rising water; rider: the thief sits on it),
 // boss { hits, loop }, misses, dark (0–1: how dark it is away from the egg), teach (the hint stays for two throws),
+// darkFrom: the landing it gets dark at; chain: a perfect lights the next lantern for good; glowTrail: nests landed in
+// keep a light in the dark; signs: { landing: words } to name the parts of a level,
 // and the small scripted moments of objects/Moments.js: wake, steal, drip, lick. Who the thief is: utils/Villains.js.
 // While learning: easy: [how much slower the ring sweeps, how much wider its gold zone is]     path: the dots show the
 // whole jump     newSpot: the hop where the gold spot sits somewhere else for the first time
@@ -74,7 +78,7 @@ const MEADOW = [
 ];
 
 const swirl = (speed) => ({ swirl: speed }), shot = (speed) => ({ shot: speed }), fake = (x) => ({ fake: x }), FROST = { frost: true };
-const bolt = (every) => ({ bolt: every }), snow = (speed) => ({ snow: speed }), PORTAL = { spring: true, portal: true };
+const bolt = (every) => ({ bolt: every }), snow = (speed) => ({ snow: speed }), cover = (every) => ({ bolt: every, cover: true }), PORTAL = { spring: true, portal: true };
 const RISING = (speed, from, rider = true) => ({ flood: { speed, from, rider } });
 const WATERFALL = [
   // arrival: bubbles
@@ -83,7 +87,7 @@ const WATERFALL = [
   // a bubble ride up, and the flutter
   level(3, 1.02, [hop(200, 260), hop(400, 270, { ...at(0.51), feather: true, high: true }), hop(200, 270, bubble(2.2)), hop(470, 290), hop(240, 270, move(60, 1)),
     hop(500, 270, GOLD), hop(260, 270, bubble(2.4)), hop(470, 290)],
-    ['New: tap in the air\nto flutter!', 'New: click or SPACE in\nthe air to flutter!'], { teach: true }),
+    ['New: tap in the air\nto flutter!', 'New: click or SPACE in\nthe air to flutter!'], { teach: true, misses: 2 }),
   // the first family of the Waterfall
   level(4, 1, [hop(200, 270), hop(490, 280, owl(1.3)), hop(250, 280), hop(480, 270, bubble(2.2)), hop(280, 290, GOLD), hop(510, 280, owl(1.4)), hop(300, 260, F),
     hop(520, 280, move(70, 1.1)), hop(260, 270)],
@@ -112,7 +116,7 @@ const DESERT = [
     hop(260, 280, { ...GOLD, ...swirl(2) }), hop(480, 280, hive(2.2)), hop(220, 280, move(80, 1.4)), hop(490, 280, owl(1.8)), hop(260, 270, swirl(2.1)), hop(470, 270)],
     'Whirls and a vulture', { misses: 2 }),
   level(6, 1.16, [hop(210, 250, GOLD), hop(490, 260, SPRING), hop(240, 440), hop(480, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(520, 260, SPRING), hop(230, 450),
-    hop(430, 250, GOLD), hop(200, 260, owl(1.2)), hop(480, 250, GOLD), hop(260, 250, GOLD), hop(460, 250)],
+    hop(430, 250, GOLD), hop(200, 260), hop(480, 250, GOLD), hop(260, 250, GOLD), hop(460, 250)],
     'Land on a mushroom:\nit throws you higher!', { teach: true }),
   level(5, 0.96, [hop(540, 290, owl(1.7)), hop(210, 290, swirl(2)), hop(470, 290, move(90, 1.4)), hop(200, 290, owl(1.8)), hop(500, 290, GOLD), hop(310, 260, F), hop(540, 290, swirl(2.2)),
     hop(240, 290, hive(2.3)), hop(480, 290, { ...GOLD, ...swirl(2.2) }), hop(220, 290, owl(1.9)), hop(500, 290, move(90, 1.5)), hop(270, 280), hop(490, 290, owl(1.9)), hop(300, 280)],
@@ -222,9 +226,12 @@ const STORM = [
   level(6, 1.16, [hop(210, 250, GOLD), hop(490, 260, SPRING), hop(230, 450), hop(470, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(520, 260, bubble(1.9)), hop(260, 290, GOLD),
     hop(480, 250, gust(390)), hop(220, 260, SPRING), hop(480, 450), hop(250, 250, GOLD), hop(450, 250)],
     'The eye of the storm'),
-  level(5, 0.93, [hop(540, 300, bolt(4)), hop(220, 300, move(90, 1.5)), hop(490, 300, gust(-420)), hop(230, 300, bolt(3.8)), hop(480, 300, GOLD), hop(290, 260, F), hop(530, 300, hive(2.3)), hop(240, 300, bolt(3.7)),
-    hop(490, 300, move(100, 1.6)), hop(220, 300, { ...gust(430), ...GOLD }), hop(480, 300, CRUMBLE), hop(230, 300, bolt(3.7)), hop(490, 300), hop(240, 300, owl(1.8)), hop(430, 280)],
-    'Thunder', { misses: 2 }),
+  // the storm garden: lightning over nearly every nest, and big leaves here and there that keep it off. Under a leaf
+  // there is time to wait for a gust or a cloud to pass; out in the open there is not
+  level(5, 0.96, [hop(200, 260), hop(480, 270, cover(4.4)), hop(240, 270, bolt(4.4)), hop(500, 280, cover(4.2)), hop(250, 280, { ...gust(400), ...GOLD }), hop(480, 280, bolt(4.2)),
+    hop(230, 280, cover(4)), hop(490, 280, move(80, 1.3)), hop(250, 280, { ...GOLD, ...bolt(4) }), hop(470, 280), hop(230, 280, cover(4)), hop(490, 290, owl(1.6)),
+    hop(250, 290, bolt(3.9)), hop(480, 280, cover(3.9)), hop(300, 260, F), hop(530, 290, cover(3.8)), hop(250, 290, gust(-410)), hop(430, 280)],
+    'Big leaves keep the\nlightning off you!', { teach: true, misses: 2 }),
   level(5, 0.97, [hop(200, 270), hop(480, 280, bolt(4)), hop(230, 280, GOLD), hop(490, 290, owl(1.7)), hop(290, 260, F), hop(530, 290, bolt(3.9)), hop(250, 290), hop(480, 290, HONEY), hop(220, 290, move(80, 1.4)),
     hop(490, 290, GOLD), hop(230, 290, owl(1.8)), hop(480, 290, bolt(3.8)), hop(220, 290, SPRING), hop(480, 470), hop(290, 290), hop(480, 280)],
     'The downpour:\nhe is right behind you', { misses: 2, chase: { speed: 150, push: 78, from: 1 } }),
@@ -236,22 +243,27 @@ const STORM = [
 const NIGHT = [
   level(4, 0.92, [hop(200, 260), hop(480, 260, FADE), hop(250, 270), hop(500, 270, FADE), hop(310, 260, F), hop(530, 270, FADE), hop(330, 270, GOLD), hop(490, 270, FADE),
     hop(230, 270, move(70, 1.2)), hop(480, 280, FADE), hop(240, 270, FADE), hop(460, 270)],
-    'Lantern flowers! A nest is\nthere while its light is on', { misses: 1, dark: 0.35 }),
+    'Lantern flowers! A nest is\nthere while its light is on', { misses: 2, dark: 0.35 }),
   level(4, 0.9, [hop(200, 260, PORTAL), hop(480, 440), hop(250, 270, GOLD), hop(490, 270, FADE), hop(310, 260, F), hop(530, 280, PORTAL), hop(240, 460), hop(480, 280, owl(1.6)),
     hop(220, 280, { ...GOLD, ...FADE }), hop(490, 280, PORTAL), hop(230, 470), hop(430, 280), hop(220, 280, move(70, 1.4)), hop(450, 270)],
-    'Into the wreath, and out\nof another one!', { teach: true, misses: 1, dark: 0.35 }),
+    'Into the wreath, and out\nof another one!', { teach: true, misses: 2, dark: 0.35 }),
   level(4, 0.95, [hop(200, 260), hop(470, 270), hop(230, 280, GOLD), hop(490, 280, PORTAL), hop(240, 450), hop(430, 260, F), hop(230, 280), hop(480, 280, owl(1.6)), hop(220, 280, GOLD),
     hop(490, 280, move(80, 1.4)), hop(240, 280, PORTAL), hop(490, 460), hop(230, 280, CRUMBLE), hop(470, 270)],
-    'Murk brings the dark.\nStay ahead of him!', { teach: true, misses: 1, dark: 0.62, chase: { speed: 138, push: 80, from: 2 } }),
+    'Murk brings the dark.\nStay ahead of him!', { teach: true, misses: 2, dark: 0.62, glowTrail: true, chase: { speed: 138, push: 80, from: 2 } }),
   level(5, 0.8, [hop(540, 280, fake(180)), hop(350, 290, FADE), hop(180, 280, pick(520)), hop(350, 290, owl(1.7)), hop(180, 260, F), hop(360, 290, GOLD), hop(540, 290, FADE), hop(350, 290, move(80, 1.4)),
     hop(180, 290, fake(530)), hop(350, 290, { ...GOLD, ...FADE }), hop(540, 290, PORTAL), hop(280, 450), hop(460, 290, FADE), hop(250, 270)],
-    'Choose by lantern light', { misses: 1, dark: 0.5 }),
-  level(7, 1.16, [hop(210, 250, GOLD), hop(490, 260, PORTAL), hop(240, 440), hop(470, 250, GOLD), hop(300, 250, { ...GOLD, ...F }), hop(510, 260, GOLD), hop(230, 260, PORTAL), hop(480, 450),
-    hop(250, 260, FADE), hop(480, 250, GOLD), hop(260, 250, GOLD), hop(450, 250)],
-    'The glowing glade'),
-  level(5, 1.01, [hop(540, 300, owl(1.7)), hop(220, 300, FADE), hop(490, 300, { ice: true }), hop(230, 300, gust(410)), hop(480, 290, GOLD), hop(290, 260, F), hop(530, 300, HONEY), hop(240, 300, owl(1.8)),
-    hop(490, 300, move(90, 1.5)), hop(220, 300, { ...FADE, ...GOLD }), hop(480, 300, CRUMBLE), hop(230, 300, bolt(3.9)), hop(490, 300, FROST), hop(240, 300, hive(2.4)), hop(480, 300, FADE), hop(260, 280)],
-    'Everything you have learned', { misses: 2, dark: 0.4 }),
+    'Choose by lantern light', { misses: 2, dark: 0.5 }),
+  // the glade of lanterns: a perfect landing lights the next one for good (chain)
+  level(7, 1.12, [hop(210, 250, GOLD), hop(490, 260, FADE), hop(250, 260, FADE), hop(470, 250, GOLD), hop(240, 260, FADE), hop(490, 260, PORTAL), hop(240, 440), hop(470, 260, FADE),
+    hop(250, 260, FADE), hop(480, 250), hop(230, 250, GOLD), hop(490, 260, FADE), hop(250, 260, { ...FADE, ...GOLD }), hop(480, 260, PORTAL), hop(230, 450), hop(470, 260, FADE),
+    hop(290, 250, F), hop(510, 260, FADE), hop(260, 250, GOLD), hop(480, 260, FADE), hop(270, 250)],
+    'A perfect landing lights\nthe next lantern!', { teach: true, chain: true, dark: 0.3 }),
+  // the last trial: four short tests one after the other, never all at once; it only gets dark for the last
+  level(5, 1.01, [hop(200, 260), hop(480, 280, owl(1.6)), hop(240, 280, hive(2.2)), hop(490, 280, move(80, 1.4)), hop(250, 270, GOLD),
+    hop(480, 280, { ice: true }), hop(230, 280, FROST), hop(490, 280, { ice: true, ...GOLD }), hop(250, 280, HONEY), hop(470, 270),
+    hop(230, 290, gust(400)), hop(490, 290, bolt(4)), hop(250, 290, CRUMBLE), hop(480, 280, GOLD),
+    hop(230, 280, FADE), hop(490, 270, PORTAL), hop(240, 450), hop(440, 260, F), hop(200, 280, { ...FADE, ...GOLD }), hop(470, 280)],
+    'Four tests: everything\nyou have learned', { misses: 2, dark: 0.45, darkFrom: 14, signs: { 0: '1: TIMING', 5: '2: STEADY HANDS', 10: '3: WILD WEATHER', 14: '4: MAGIC' } }),
   level(6, 0.93, [hop(200, 270), hop(480, 280, owl(1.7)), hop(230, 280, GOLD), hop(490, 290, PORTAL), hop(250, 460), hop(430, 260, F), hop(230, 290), hop(480, 290, bolt(4)), hop(230, 290, GOLD),
     hop(490, 290, owl(1.8)), hop(240, 290, HONEY), hop(480, 290, move(80, 1.5)), hop(220, 290, PORTAL), hop(480, 470), hop(240, 290, GOLD), hop(490, 290, CRUMBLE), hop(260, 280)],
     'The longest night', { misses: 2, dark: 0.7, chase: { speed: 150, push: 76, from: 1 } }),
@@ -272,7 +284,7 @@ const xs = (h) => [h.x, h.choice, h.fake].filter((v) => v !== undefined);
 const close = (a, b) => [a.x, a.choice].filter((v) => v !== undefined).some((x) => xs(b).some((y) => Math.abs(x - y) < 150));
 const timed = (h) => ['creature', 'gust', 'fade', 'hive', 'snow', 'net', 'tongue', 'shot'].some((k) => h[k]);
 // may hop b follow hop a? (the rules of tools/check-levels.mjs that look at the hop before)
-const joins = (a, b) => !close(a, b) && !(a.crumble && (timed(b) || b.feather)) && !(a.bolt && (timed(b) || b.feather || b.swirl))
+export const joins = (a, b) => !close(a, b) && !(a.crumble && (timed(b) || b.feather)) && !(a.bolt && !a.cover && (timed(b) || b.feather || b.swirl))
   && !(a.bubble && (timed(b) || b.feather || b.choice || b.wind || b.fade || b.spring)) && !(b.swirl && (a.move || a.crumble || a.bubble))
   && !(b.fake && (a.crumble || a.bubble)) && !((a.honey || a.frost) && b.fade) && !(b.feather && (a.move || a.choice || a.fake));
 const plain = (u) => u.every((h) => Object.keys(h).every((k) => k === 'x' || k === 'gap' || k === 's'));
@@ -353,6 +365,46 @@ export const WORLD_LEVELS = [
   world(STORM, [0, 1, 2, 3, 4, 5, 6, 7], [17, 17, 17, 18, 18, 18, 18, 18]),
   world(NIGHT, [0, 1, 2, 3, 4, 5, 6, 7], [18, 18, 18, 19, 19, 19, 19, 20]),
 ];
+
+// Where the feather hangs, when not where the level was made with it: early, in the middle or late, so that nobody can
+// guess it. level number: [nest number, its x, its gap, how]. how: 'high' (only a flutter reaches it) or 'prize' (over
+// the harder of two nests). It needs a short sideways hop, so that hop is reshaped; what was on it goes to the old place.
+export const FEATHERS = {
+  8: [6, 520, 260, 'high'], 11: [9, 230, 260, 'high'], 12: [9, 250, 250], 13: [11, 260, 260],
+  14: [10, 470, 260], 16: [9, 250, 260], 17: [7, 480, 250, 'high'], 18: [10, 460, 260], 19: [9, 250, 260],
+  20: [11, 440, 260], 22: [10, 480, 250], 23: [11, 410, 260], 24: [13, 300, 260], 25: [11, 260, 250],
+  26: [15, 260, 260, 'high'], 27: [14, 450, 250], 29: [9, 0, 0, 'prize'], 30: [9, 170, 260], 31: [14, 0, 0, 'prize'],
+  32: [11, 180, 260], 33: [12, 250, 260], 34: [11, 0, 0, 'prize'], 35: [9, 530, 260], 36: [14, 490, 260, 'high'],
+  37: [12, 470, 260], 38: [10, 450, 250], 39: [12, 290, 260], 40: [17, 250, 260], 42: [15, 290, 260],
+  43: [7, 230, 260], 44: [13, 330, 260], 45: [20, 430, 260], 46: [15, 260, 250], 47: [20, 260, 260],
+  50: [16, 470, 250], 51: [9, 250, 260],
+};
+const OLD = ['x', 'gap', 'ice', 's', 'sweet'];
+export function moveFeather(l, [nest, x, gap, how]) {
+  const to = nest - 1, from = l.hops.findIndex((h) => h.feather);
+  const hops = l.hops.map((h) => ({ ...h }));
+  const ice = hops.some((h) => h.ice), kept = (h) => Object.fromEntries(Object.entries(h).filter(([k]) => OLD.includes(k)));
+  const extras = (h) => Object.fromEntries(Object.entries(h).filter(([k]) => ![...OLD, 'feather', 'high', 'plain'].includes(k)));
+  const was = extras(hops[from]), now = how === 'prize' ? {} : extras(hops[to]);
+  hops[from] = { ...kept(hops[from]), ...(ice && { ice: true }), ...(to === from ? {} : now) };
+  if (how === 'prize') hops[to].prize = true;
+  else {
+    const { ice: slippery, ...rest } = kept(hops[to]);
+    hops[to] = { ...rest, x, gap, ...(to === from ? was : {}), feather: true, ...(slippery && { plain: true }), ...(how === 'high' && { high: true }) };
+  }
+  return { ...l, hops: lastChance(hops) };
+}
+// The jump home is made short and sideways, so that a feather missed late in the level can hang there once more
+// (see secondChance), where the nest before it allows that.
+function lastChance(hops) {
+  const n = hops.length - 1, from = hops[n - 1];
+  if (hops.some((h) => h.acorn) || ['move', 'choice', 'fake', 'crumble', 'bolt', 'spring', 'bubble', 'feather'].some((k) => from[k])) return hops;
+  return [...hops.slice(0, n), { ...hops[n], x: from.x + (from.x < 360 ? 190 : -190), gap: 250 }];
+}
+WORLD_LEVELS.reduce((n, list) => {
+  list.forEach((l, k) => { if (FEATHERS[n + k + 1]) list[k] = moveFeather(l, FEATHERS[n + k + 1]); });
+  return n + list.length;
+}, 0);
 export const SIZES = WORLD_LEVELS.map((list) => list.length);
 export const LEVELS = WORLD_LEVELS.flatMap((list, world) => list.map((l, step) => ({ ...l, world, step, size: list.length, id: WORLDS[world].uid * ID_STRIDE + step })));
 const STARTS = SIZES.map((n, w) => SIZES.slice(0, w).reduce((a, b) => a + b, 0));
@@ -366,15 +418,25 @@ export const halfOf = (w) => Math.ceil(SIZES[w] / 2);
 export const isLast = (l) => l.step === l.size - 1;
 // the level with the first (or second) family's nest at its end
 export const reunionOf = (w, second = false) => (second ? lastOf(w) : firstOf(w) + halfOf(w) - 1);
-// The retry perch: in a long level (12 throws or more, without a thief or rising water) the hop about halfway, a
-// still, plain nest, where a try after a fall starts again. Its hop index, or -1.
+// How far along its world the egg is, 0 to 1, each level an equal part of it; from the level's report (GameScene.report).
+// Within a level the nests landed on count, against the thief the hits, and the last throw home as one more. Only a level
+// that is won fills its part.
+export function worldProgress({ index, landed, total, boss, hits, won }) {
+  const l = LEVELS[index], part = won ? 1 : Math.min(0.98, boss ? hits / (boss + 1) : landed / total);
+  return Math.max(0, Math.min(1, (l.step + part) / l.size));
+}
+// The retry perch: in a long level (12 throws or more) the hop about halfway, a
+// still, plain nest, where a try after a fall starts again. Its hop index, or -1. The longest chases (14 throws or more)
+// have one too, so that a fall near the end does not take everything; the thief starts again from below.
 const STILL = ['move', 'fade', 'crumble', 'bubble', 'spring', 'choice', 'fake', 'honey', 'frost', 'bolt', 'feather', 'high', 'acorn'];
 export function perchOf(l) {
-  if (throwsOf(l.hops) < 12 || l.boss || l.chase || l.flood) return -1;
+  if (throwsOf(l.hops) < (l.chase || l.flood ? 14 : 12) || l.boss) return -1;
   const mid = Math.floor(l.hops.length / 2);
-  for (const d of [0, 1, -1, 2, -2, 3]) {
-    const k = mid + d, h = l.hops[k];
-    if (h && k > 0 && k < l.hops.length - 1 && !l.hops[k - 1].spring && !STILL.some((s) => h[s])) return k;
+  for (const flung of [false, true]) { // a nest the egg is flung to only if there is no other
+    for (const d of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const k = mid + d, h = l.hops[k];
+      if (h && k > 0 && k < l.hops.length - 1 && !!l.hops[k - 1].spring === flung && !STILL.some((s) => h[s])) return k;
+    }
   }
   return -1;
 }
@@ -406,6 +468,7 @@ export function layout(index) {
       // rise: how far above the nest it is thrown from, so it stays right after a harder nest was chosen
       if (spot) feather = { ...spot, rise: spot.y - prev.y, hop: i };
     }
+    if (h.prize) feather = { x: h.choice, rise: -h.gap - CHOICE_RISE - 62, hop: i, prize: true };
     prev = nest;
     return nest;
   });

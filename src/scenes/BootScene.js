@@ -589,6 +589,38 @@ export default class BootScene extends Phaser.Scene {
       c.strokeStyle = 'rgba(205,195,180,0.8)'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(0, -11); c.lineTo(0, 12); c.stroke();
     });
+    // a broad leaf held over a nest (level 41): two halves off a middle rib, with a lit edge and a stalk
+    this.tex('leaf_cover', 300, 112, (c) => {
+      c.translate(150, 78);
+      const half = (side, top, low) => {
+        const g = c.createLinearGradient(0, -66, 0, 26);
+        g.addColorStop(0, top); g.addColorStop(1, low);
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, -56);
+        c.bezierCurveTo(side * 70, -74, side * 128, -34, side * 143, 22);
+        [118, 92, 64, 34].forEach((x, i) => c.quadraticCurveTo(side * (x + 14), 8 - i * 3, side * x, 16 - i * 4)); // the scalloped rim
+        c.quadraticCurveTo(side * 16, -6, 0, 0); c.closePath(); c.fill();
+        c.strokeStyle = '#24521f'; c.lineWidth = 4; c.lineJoin = 'round'; c.stroke();
+        c.strokeStyle = 'rgba(214,240,150,0.55)'; c.lineWidth = 3;
+        [[34, -44, 40, 2], [66, -42, 78, 2], [96, -32, 110, 6]].forEach(([x, y, x2, y2]) => { c.beginPath(); c.moveTo(side * x * 0.5, y - 8); c.quadraticCurveTo(side * x, y + 6, side * x2, y2); c.stroke(); });
+      };
+      half(-1, '#8ccf4e', '#3f8a34'); half(1, '#79bf45', '#347a2f');
+      c.strokeStyle = 'rgba(240,255,200,0.7)'; c.lineWidth = 5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-104, -40); c.quadraticCurveTo(-56, -64, -14, -52); c.stroke();
+      c.strokeStyle = '#2f6a28'; c.lineWidth = 6; c.beginPath(); c.moveTo(0, -56); c.lineTo(0, 0); c.stroke();
+    });
+    // the nest trail's pieces, five cells of 72 x 52 (objects/NestTrail.js)
+    this.tex('trail', 360, 52, (c) => {
+      [['#cfcfb4', '#77715c'], ['#e8b880', '#6f4a22'], ['#edbf4e', '#8a6412']].forEach(([fill, edge], i) => {
+        c.fillStyle = fill; c.strokeStyle = edge; c.lineWidth = 4;
+        c.beginPath(); c.ellipse(36 + i * 72, 22, 30, 14, 0, 0, Math.PI, false); c.quadraticCurveTo(36 + i * 72, 36, 66 + i * 72, 22);
+        c.moveTo(6 + i * 72, 22); c.bezierCurveTo(10 + i * 72, 54, 62 + i * 72, 54, 66 + i * 72, 22); c.fill(); c.stroke();
+      });
+      c.fillStyle = '#edbf4e'; c.strokeStyle = '#8a6412'; c.beginPath();
+      [[-24, -10], [-12, 2], [0, -16], [12, 2], [24, -10], [18, 18], [-18, 18]].forEach(([x, y]) => c.lineTo(252 + x, 26 + y));
+      c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffffff'; c.strokeStyle = '#8a8a8a'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(306, 8); c.quadraticCurveTo(338, 12, 342, 44); c.quadraticCurveTo(308, 40, 306, 8); c.fill(); c.stroke();
+    });
     this.tex('dot', 28, 28, (c) => this.blob(c, 14, 14, 13, '#ffffff', 1));
     this.tex('petal', 18, 18, (c) => {
       c.fillStyle = '#f2b8c6';

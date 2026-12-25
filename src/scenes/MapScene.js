@@ -118,6 +118,6 @@ export default class MapScene extends ScreenScene {
   // a picture that arrives while a card is up redraws the screen with the same card open
   update() {
     this.backdrop.sync();
-    if (!this.leaving && this.awaited.some((k) => this.textures.exists(k))) this.scene.restart({ focus: this.focus.at, open: this.openCard });
+    if (!this.leaving && !this.touched && this.awaited.some((k) => this.textures.exists(k))) this.scene.restart({ focus: this.focus.at, open: this.openCard });
   }
 }

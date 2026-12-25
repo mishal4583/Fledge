@@ -88,7 +88,7 @@ export default class LevelResults {
     this.won = won;
     const thief = villainOf(LEVELS[i].world).name;
     const name = 'LEVEL ' + (i + 1);
-    this.title.setText(won ? name + ' COMPLETE!' : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? (WORLDS[LEVELS[i].world].id === 'volcano' ? 'THE LAVA GOT IT!' : 'THE WATER GOT IT!') : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
+    this.title.setText(won ? name + (r.clean ? ' COMPLETE! ★' : ' COMPLETE!') : r.cause === 'villain' ? thief + ' GOT THE EGG!' : r.cause === 'flood' ? (WORLDS[LEVELS[i].world].id === 'volcano' ? 'THE LAVA GOT IT!' : 'THE WATER GOT IT!') : this.ui.registry.get('near') ? 'SO CLOSE!' : 'THE EGG GOT AWAY!').setScale(1);
     if (!won && r.cause === 'bolt') this.title.setText('STRUCK BY LIGHTNING!');
     if (this.title.width > 540) this.title.setScale(540 / this.title.width);
 
@@ -110,8 +110,8 @@ export default class LevelResults {
     this.note.setVisible(won);
     if (won) {
       const caught = (mask & 2) !== 0, perfect = (mask & 4) !== 0;
-      this.note.setText(caught && perfect ? 'ALL 3 FEATHERS!'
-        : !caught ? (LEVELS[i].steal !== undefined ? `Play again! The ★ nest at ${LEVELS[i].steal + 1} wins it from Pinch` : `Play again! The feather floats at nest ${r.feather}`)
+      this.note.setText(caught && perfect ? (mask & 8 ? 'ALL 3 FEATHERS, AND NO FALLS! ★' : 'ALL 3 FEATHERS! Now win a ★: no falls')
+        : !caught ? (LEVELS[i].steal !== undefined ? `Play again! The ★ nest at ${LEVELS[i].steal + 1} wins it from Pinch` : r.prize ? `Play again! The feather is over the ★ nest at ${r.feather}` : `Play again! The feather floats at nest ${r.feather}`)
           : `Play again for ${r.wanted} perfect landing${r.wanted > 1 ? 's' : ''}`).setScale(1);
       if (this.note.width > 470) this.note.setScale(470 / this.note.width); // clear of the corner leaves
     }

@@ -27,6 +27,10 @@ export default class ScreenScene extends Phaser.Scene {
     this.modal = null;
     this.leaving = false;
     this.art = null;
+    // Drawn again under a finger that came down in the very instant before: the new button takes over the press (see
+    // tappable in utils/Ui.js), or the tap would be lost.
+    this.carried = this.input.manager.pointers.find((p) => p.isDown && p.downTime === this.downAt)?.downTime ?? null;
+    this.input.on('pointerdown', (p) => { this.downAt = p.downTime; });
     this.build(data || {});
     this.focus = new KeyFocus(this, this.items);
     this.focus.at = data?.focus ?? -1;
@@ -103,16 +107,19 @@ export default class ScreenScene extends Phaser.Scene {
     this.focus.draw();
   }
 
+  // Not under a finger: the button being pressed would be gone before it is let go.
+  get touched() { return this.input.manager.pointers.some((p) => p.isDown); }
+
   update() {
     this.backdrop.sync();
-    // (not under a finger: the button being pressed would be gone before it is let go)
-    if (!this.modal && !this.input.manager.pointers.some((p) => p.isDown) && (this.stale || this.awaited.some((k) => this.textures.exists(k)))) this.redraw();
+    if (!this.modal && !this.touched && (this.stale || this.awaited.some((k) => this.textures.exists(k)))) this.redraw();
   }
 
   // A screen is left only once: a key and a tap in the same instant must not start two things.
   leave(start) {
     if (this.leaving) return;
     this.leaving = true;
+    this.downAt = null;
     start();
   }
 

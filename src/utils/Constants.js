@@ -1,5 +1,7 @@
 export const GAME_W = 720;
 export const GAME_H = 1280;
+// a player whose device asks for less motion: no shaking, flashing or zooming
+export const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 export const GRAVITY = 1500;
 export const FONT = '"Baloo 2", "Trebuchet MS", sans-serif';
 // Dev-preview fallback key only (cloud save is the sole save mechanism inside Playables).
@@ -36,6 +38,12 @@ export const BIRDS = [
   { name: 'PEACOCK', at: 360, body: '#2a7f8f', belly: '#55b77a', crest: 3 },
   { name: 'PHOENIX', at: 450, body: '#f0662c', belly: '#ffd25a', crest: 3 },
   { name: 'STARLING', friend: 7, body: '#3b2c6e', belly: '#8f7ae0', crest: 0 },
+  { name: 'LARK', friend: 2, body: '#c99a55', belly: '#f6e6c2', crest: 1 },
+  { name: 'EMBER', friend: 4, body: '#3a3330', belly: '#f0733a', crest: 1 },
+  { name: 'SWIFT', friend: 6, body: '#4a628c', belly: '#f2f2f4', crest: 2 },
+  { name: 'SNOWY OWL', at: 520, body: '#e8e8ee', belly: '#ffffff', crest: 0 },
+  { name: 'AURORA', at: 600, body: '#5a4fc0', belly: '#4fd6b0', crest: 3 },
+  { name: 'CELESTIAL', at: 690, body: '#262a78', belly: '#e0b04a', crest: 2 },
 ];
 // Small deterministic RNG so the daily run is the same course for everyone.
 export const mulberry32 = (seed) => () => {

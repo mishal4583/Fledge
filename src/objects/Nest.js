@@ -5,7 +5,7 @@ import Bubble from './Bubble.js';
 const WARNING = 1.1; // seconds a cloud glows before its lightning
 
 export default class Nest {
-  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, frost = false, fake = false, bubble = 0, portal = false, vent = false, lantern = false, bolt = 0 } = {}) {
+  constructor(scene, x, y, { scale = 1, moving = null, type = 'normal', bonus = 1, world = null, home = false, tag = '', plain = false, spring = false, honey = false, frost = false, fake = false, bubble = 0, portal = false, vent = false, lantern = false, bolt = 0, cover = false } = {}) {
     this.scene = scene;
     this.plain = plain; // the shared wicker nest even where the world has its own
     this.spring = spring; // a mushroom instead of a nest
@@ -60,6 +60,10 @@ export default class Nest {
       this.storm = { every: bolt, at: 0, cloud: scene.add.image(x, y - 176, 'cloud_mark').setDepth(5.2) };
       this.storm.glow = scene.add.image(x, y - 168, 'dot').setDepth(5.1).setTint(0xffd84a).setVisible(false);
       this.extras.push(this.storm.cloud, this.storm.glow);
+    }
+    if (cover) { // a big leaf between the nest and the cloud: the lightning does not get through
+      this.cover = scene.add.image(x, y - 92 * scale, 'leaf_cover').setDepth(7.3).setScale(1.05 * scale);
+      this.extras.push(this.cover);
     }
     this.setWorld(world);
     if (fake && this.art !== '_fake') { // easy to tell: it hangs crooked, with the thief's buttons and a feather of his in it
@@ -122,6 +126,7 @@ export default class Nest {
     this.skin();
   }
   // A moon nest is there for `on` seconds, then gone for a moment. It holds only while you can see it.
+  // lit: its lantern stays on from the start (a perfect landing lights the next one)
   setMoon(t, on) {
     this.moon = { t0: t, on, period: on + 1.2 };
     // a pale glow marks it out, and goes with it
@@ -193,6 +198,11 @@ export default class Nest {
     const { cloud, glow, at } = this.storm, left = at - t, hot = left < WARNING;
     cloud.setPosition(this.baseX + (hot ? Math.sin(t * 48) * 6 : Math.sin(t * 1.3) * 5), this.baseY - 176).setScale(hot ? 1.02 + 0.08 * Math.sin(t * 20) : 0.86);
     glow.setVisible(hot).setPosition(cloud.x, cloud.y + 10).setScale(11 + Math.sin(t * 20) * 1.6, 8.5 + Math.sin(t * 20) * 1.2);
+  }
+  // the leaf takes the lightning: it dips and springs back
+  shield() {
+    const s = 1.05 * this.scaleVal;
+    this.scene.tweens.add({ targets: this.cover, scaleY: { from: s * 0.7, to: s }, angle: { from: 5, to: 0 }, duration: 420, ease: 'Elastic.easeOut' });
   }
   // Returns particle tint + whether landing is slippery.
   landFx() {

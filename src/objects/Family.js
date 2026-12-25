@@ -343,8 +343,9 @@ export default class Family {
         onComplete: () => s.tweens.add({ targets: c, y: gy - 16, duration: 300, yoyo: true, repeat: -1, ease: 'Quad.easeOut' }) });
     });
     // and every friend it freed flies in
-    this.friends = friendsFreed().map((f, k) => {
-      const left = k % 2 === 0, hx = GAME_W / 2 + (k - (friendsFreed().length - 1) / 2) * 120, hy = baseY - 300 - (k % 2) * 60;
+    this.friends = friendsFreed().map((f, k, all) => {
+      const left = k % 2 === 0, hx = GAME_W / 2 + (k - (all.length - 1) / 2) * Math.min(120, 590 / Math.max(1, all.length - 1));
+      const hy = baseY - 420 - (k % 2) * (all.length > 5 ? 88 : 60); // above the closing words; many of them make two rows
       const p = this.pic(left ? -view.ox - 90 : GAME_W + view.ox + 90, hy - 220, friendTex(s, f, 'fly'), 118, 30.4).setFlipX(!left);
       this.fly(p, null, 118, friendTex(s, f, 'fly'), f.id + '_fly_down');
       s.tweens.add({ targets: p, x: hx, y: hy, delay: 5000 + k * 160, duration: 1200, ease: 'Sine.easeOut' });
