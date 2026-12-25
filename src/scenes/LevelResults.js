@@ -7,7 +7,7 @@ import { villainOf } from '../utils/Villains.js';
 import { ahead } from '../utils/Story.js';
 import { Save } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
-import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
+import { button, panel, goalRows, label, CREAM, GOLD, INK, ALERT } from '../utils/Ui.js';
 
 const FEATHER_X = [178, 360, 542];
 const REVIVE_MIN_NESTS = 2; // a second chance is only worth offering once a level is under way
@@ -105,7 +105,7 @@ export default class LevelResults {
         pic.setScale(0);
         this.ui.tweens.add({ targets: pic, scale: size, delay: 200 + k * 220, duration: 380, ease: 'Back.easeOut' });
       }
-      under.setText(['ARRIVED', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : CREAM);
+      under.setText(['ARRIVED', has ? 'FEATHER' : 'MISSED', `PERFECT ${has ? r.wanted : Math.min(r.perfects, r.wanted)}/${r.wanted}`][k]).setColor(has ? GOLD : k === 1 ? ALERT : CREAM).setStroke('#ffffff', k === 1 && !has ? 7 : 0);
     });
     this.note.setVisible(won);
     if (won) {

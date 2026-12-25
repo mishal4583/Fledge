@@ -82,6 +82,7 @@ export default class AudioManager {
   }
   pop() { this.tone({ freq: 520, end: 880, dur: 0.08, type: 'triangle', vol: 0.12 }); }
   danger() { this.tone({ freq: 130, end: 80, dur: 0.12, type: 'triangle', vol: 0.16 }); }
+  missed() { [392, 311.13, 233.08].forEach((f, i) => this.tone({ freq: f, end: f * 0.94, dur: 0.2, type: 'triangle', vol: 0.15, delay: 0.12 + i * 0.16 })); } // three notes down: oh no
   boing() { this.tone({ freq: 180, end: 620, dur: 0.22, type: 'sine', vol: 0.14 }); }
   bubble() { [420, 560, 760].forEach((f, i) => this.tone({ freq: f, end: f * 1.5, dur: 0.09, vol: 0.09, delay: i * 0.07 })); }
   splash() { this.noise({ dur: 0.4, vol: 0.16, from: 1800, to: 300 }); this.tone({ freq: 240, end: 90, dur: 0.22, vol: 0.12 }); }

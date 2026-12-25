@@ -108,7 +108,7 @@ export default class Moments {
   miss(p, side) {
     const s = this.s;
     p.setTexture('pinch_hit');
-    s.popup(p.x, p.y - 130, 'TOO SLOW, PINCH!', '#c8f0a8', 36);
+    if (s.featherHeld || s.featherGot) s.popup(p.x, p.y - 130, 'TOO SLOW, PINCH!', '#c8f0a8', 36);
     s.tweens.add({ targets: p, x: p.x - side * 600, y: p.y - 300, duration: 1000, ease: 'Sine.easeIn', onComplete: () => p.destroy() });
     this.pinch = null;
   }
@@ -144,7 +144,8 @@ export default class Moments {
     } else {
       p.setTexture('pinch_win').setAngle(0);
       s.tweens.add({ targets: p, x: p.x < GAME_W / 2 ? -300 : GAME_W + 300, y: p.y - 500, duration: 1400, ease: 'Sine.easeIn', onComplete: () => p.destroy() });
-      s.banner(330, 'PINCH KEPT THE FEATHER... THIS TIME', '#ffe08a', 34);
+      s.missedFeather('PINCH KEPT THE FEATHER!', 'PLAY AGAIN TO WIN IT BACK');
+      s.report();
     }
   }
 

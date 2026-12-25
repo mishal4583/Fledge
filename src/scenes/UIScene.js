@@ -1,4 +1,4 @@
-import { GAME_W, GAME_H, FONT, REWARD_SECOND_CHANCE, STAGE_NESTS, BIRDS } from '../utils/Constants.js';
+import { GAME_W, GAME_H, CALM, FONT, REWARD_SECOND_CHANCE, STAGE_NESTS, BIRDS } from '../utils/Constants.js';
 import { WORLDS, worldIndexAt } from '../utils/Worlds.js';
 import { drawJourney } from '../utils/Journey.js';
 import { Save } from '../utils/SaveStore.js';
@@ -68,6 +68,7 @@ export default class UIScene extends Phaser.Scene {
     // Journey: the same three panels show the level, how far to home, and the feathers still to win
     this.inLevel = this.registry.get('level') !== null && this.registry.get('level') !== undefined;
     this.featherIcons = [40, 110, 180].map((x) => this.add.image(x, 36, 'feather_empty').setDisplaySize(52, 52));
+    this.wasMissed = false;
     this.featherNote = this.add.text(180, 70, '', { fontFamily: FONT, fontSize: '22px', fontStyle: '800', color: '#ffffff' }).setOrigin(0.5);
     this.stageP.add([...this.featherIcons, this.featherNote]);
     [...this.featherIcons, this.featherNote].forEach((o) => o.setVisible(this.inLevel));
@@ -607,7 +608,12 @@ export default class UIScene extends Phaser.Scene {
     this.bestLbl.setText(lv.boss ? 'HITS ON ' + villainOf(LEVELS[lv.index].world).name : 'NESTS');
     this.bestTxt.setText(lv.boss ? lv.hits + '/' + lv.boss : lv.landed + '/' + lv.total);
     const has = [lv.boss ? lv.hits >= lv.boss : lv.landed >= lv.total, lv.feather, lv.perfects >= lv.wanted];
-    this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52));
+    const mid = this.featherIcons[1];
+    this.tweens.killTweensOf(mid);
+    this.featherIcons.forEach((f, i) => f.setTexture(has[i] ? 'feather_full' : 'feather_empty').setDisplaySize(52, 52).clearTint());
+    if (lv.missed) mid.setTexture('feather_full').setDisplaySize(52, 52).setTint(0xff3b30); // the floating feather got away
+    if (lv.missed && !this.wasMissed && !CALM) this.tweens.add({ targets: mid, scale: mid.scale * 1.5, duration: 180, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
+    this.wasMissed = lv.missed;
     this.featherNote.setText(Math.min(lv.perfects, lv.wanted) + '/' + lv.wanted);
     this.showSides();
   }

@@ -5,6 +5,7 @@ import { FONT, mulberry32 } from './Constants.js';
 export const INK = '#4a2a0c';
 export const CREAM = '#fff3d0';
 export const GOLD = '#ffe08a';
+export const ALERT = '#e8261c'; // something went wrong: always on a white outline
 
 export const label = (scene, x, y, str, size, color = CREAM, extra = {}) => scene.add
   .text(x, y, str, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color, align: 'center', ...extra })

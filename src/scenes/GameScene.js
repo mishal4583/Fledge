@@ -1,4 +1,5 @@
 import { GAME_W, GAME_H, CALM, GRAVITY, FONT, SKINS, BIRDS, STAGE_NESTS, STAGE_BONUS, mulberry32 } from '../utils/Constants.js';
+import { ALERT } from '../utils/Ui.js';
 import { Save, dayNumber } from '../utils/SaveStore.js';
 import { YT } from '../utils/YTSdk.js';
 import Nest from '../objects/Nest.js';
@@ -59,7 +60,7 @@ export default class GameScene extends Phaser.Scene {
     this.levelIndex = this.registry.get('level') ?? null;
     this.level = this.levelIndex === null ? null : layout(this.levelIndex);
     this.banners = []; this.logo = null;
-    this.perfects = 0; this.feather = null; this.featherHeld = false; this.featherGot = false;
+    this.perfects = 0; this.feather = null; this.featherHeld = false; this.featherGot = false; this.featherMissed = false;
     // the glow: perfects in a row; the nest it has made wider, and the sleeping egg in it
     this.glowRun = 0; this.glowPending = false; this.glowNest = null; this.glowEgg = null;
     this.clean = true; // not one fall yet, from the first nest on
@@ -692,9 +693,17 @@ export default class GameScene extends Phaser.Scene {
   report() {
     this.registry.set('lv', {
       index: this.levelIndex, landed: this.landed, total: this.level.nests.length,
-      perfects: this.perfects, wanted: this.level.perfect, feather: this.featherGot,
+      perfects: this.perfects, wanted: this.level.perfect, feather: this.featherGot, missed: this.featherMissed && !this.featherGot,
       boss: this.level.boss?.hits ?? 0, hits: this.hits, won: this.state === 'won',
     });
+  }
+
+  // In red, with a sad little tune, and its place at the top of the screen turns red as well.
+  missedFeather(text, then) {
+    this.featherMissed = true;
+    this.alert(310, text, 64);
+    this.banner(372, then, '#ffffff', 34);
+    this.audio.missed();
   }
 
   countLevel(n, perfect, golden) {
@@ -705,8 +714,9 @@ export default class GameScene extends Phaser.Scene {
       this.popup(n.x, n.baseY - 200, 'FEATHER!', '#ffd76a', 40);
       this.audio.golden();
     }
-    if (this.feather && !this.featherGot && !n.home && this.level.steal === undefined && this.level.nests.some((h, i) => h.again && (this.level.boss || i >= this.landed))) {
-      this.banner(300, 'MISSED! THE FEATHER WILL BE BACK', '#ffe08a', 36);
+    if (this.feather && !this.featherGot && !n.home) {
+      const again = this.level.steal === undefined && this.level.nests.some((h, i) => h.again && (this.level.boss || i >= this.landed));
+      this.missedFeather('FEATHER MISSED!', again ? 'WATCH FOR IT: IT WILL COME BACK' : 'PLAY AGAIN TO WIN IT');
     }
     this.dropFeather();
     if (perfect && golden) this.popup(n.x, n.baseY - 90, 'PERFECT ×2', '#ffd76a', 34);
@@ -1395,7 +1405,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // A new banner takes the place of one still standing at that height.
-  banner(y, text, color, size) {
+  banner(y, text, color, size, edge = '#57703f', stay = 1500) {
     if (this.logo?.active) { // the game's name makes room
       this.tweens.killTweensOf(this.logo);
       this.tweens.add({ targets: this.logo, alpha: 0, duration: 160, onComplete: (tw, [o]) => o.destroy() });
@@ -1403,12 +1413,19 @@ export default class GameScene extends Phaser.Scene {
     }
     this.banners = this.banners.filter((b) => b.active && (b.slot !== y || b.destroy()));
     const t = this.add.text(GAME_W / 2, y + hudInset(), text, { fontFamily: FONT, fontSize: size + 'px', fontStyle: '800', color })
-      .setOrigin(0.5).setScrollFactor(1, 0).setDepth(40).setStroke('#57703f', 8);
+      .setOrigin(0.5).setScrollFactor(1, 0).setDepth(40).setStroke(edge, 8);
     const fit = Math.min(1, (GAME_W - 40) / t.width);
     t.setScale(0.4 * fit).slot = y;
     this.banners.push(t);
     this.tweens.add({ targets: t, scale: fit, duration: 240, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, y: '-=40', delay: 1500, duration: 450, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, y: '-=40', delay: stay, duration: 450, onComplete: () => t.destroy() });
+    return t;
+  }
+
+  // Bad news: a banner in red on white that jolts from side to side and stays a little longer.
+  alert(y, text, size) {
+    const t = this.banner(y, text, ALERT, size, '#ffffff', 2100);
+    if (!CALM) this.tweens.add({ targets: t, x: { from: GAME_W / 2 - 9, to: GAME_W / 2 + 9 }, delay: 200, duration: 55, yoyo: true, repeat: 4, onComplete: () => t.active && t.setX(GAME_W / 2) });
   }
 
   // The companion chosen on the birds screen perches by whichever nest you sit in.
