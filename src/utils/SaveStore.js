@@ -148,7 +148,8 @@ export const Save = {
   _notify() { this._listeners.slice().forEach((cb) => { try { cb(this.best); } catch (e) {} }); },
 
   // ---- derived values ----
-  get dailyBest() { return this.dailyDay === dayNumber() ? this.dailyBestRaw : 0; },
+  get dailyBest() { return this.dailyBestOn(dayNumber()); },
+  dailyBestOn(day) { return this.dailyDay === day ? this.dailyBestRaw : 0; },
   // Days in a row, still "alive" if the last finished daily run was today or yesterday.
   get streak() {
     const t = dayNumber();
@@ -301,10 +302,11 @@ export const Save = {
     return true;
   },
 
-  // Daily run: returns true when `score` beats today's best.
-  submitDaily(score) {
+  // Daily run: returns true when `score` beats that day's best. t: the day the run began, which it belongs to also when
+  // it goes on past midnight.
+  submitDaily(score, t = dayNumber()) {
     score = clean(score);
-    const t = dayNumber();
+    if (this.dailyDay === t + 1) return false; // (the next day's best is kept)
     if (this.dailyDay !== t) { this.dailyDay = t; this.dailyBestRaw = 0; }
     if (score <= this.dailyBestRaw) return false;
     this.dailyBestRaw = score;
@@ -312,10 +314,9 @@ export const Save = {
     return true;
   },
 
-  // Call once when a daily run ends with a score: extends (or restarts) the streak.
-  finishDaily() {
-    const t = dayNumber();
-    if (this.streakLast === t) return;
+  // Call once when a daily run ends with a score: extends (or restarts) the streak. t: the day the run began.
+  finishDaily(t = dayNumber()) {
+    if (this.streakLast === t || this.streakLast === t + 1) return; // (the next day is flown already)
     this.streakN = this.streakLast === t - 1 ? this.streakN + 1 : 1;
     this.streakLast = t;
     this.streakBest = Math.max(this.streakBest, this.streakN);

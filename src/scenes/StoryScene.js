@@ -206,15 +206,16 @@ export default class StoryScene extends Phaser.Scene {
       if (!k) return;
       img.setTexture(k).setScale((c.h * H) / img.height).setFlipX(!!c.flip);
       body.list.slice(1).forEach((p) => p.destroy());
-      if (c.loot && (c.loot.inside || keys[0].endsWith('_carry'))) this.loot(body, img, c.loot, k === keys[0] && !c.loot.inside);
+      if (c.loot && keys[0] !== 'cage_open' && (c.loot.inside || keys[0].endsWith('_carry'))) this.loot(body, img, c.loot, k === keys[0] && !c.loot.inside);
     };
     dress(c.k);
     if (c.tint !== undefined) img.setTint(c.tint);
     if (c.alpha !== undefined) o.setAlpha(c.alpha);
     if (c.at) { o.setVisible(false); this.time.delayedCall(c.at, () => o.setVisible(true)); }
     if (c.to) {
-      const [x, y, ms, ease = 'Sine.easeInOut', delay = 0] = c.to;
-      this.tweens.add({ targets: o, x: x * W, y: y * H, duration: ms, delay, ease });
+      (Array.isArray(c.to[0]) ? c.to : [c.to]).forEach(([x, y, ms, ease = 'Sine.easeInOut', delay = 0]) => {
+        this.tweens.add({ targets: o, x: x * W, y: y * H, duration: ms, delay, ease });
+      });
     }
     if (c.swap) this.time.delayedCall(c.swap[0], () => dress(c.swap[1]));
     if (c.fade) this.tweens.add({ targets: o, alpha: c.fade[1], duration: 300, delay: c.fade[0] });
@@ -239,7 +240,11 @@ export default class StoryScene extends Phaser.Scene {
       return;
     }
     const tall = img.displayHeight;
-    if (l.inside) { add(l.egg, 0, tall * 0.12, tall * 0.36); return; }
+    if (l.inside) {
+      if (l.friend) add(l.friend, tall * 0.13, tall * 0.1, tall * 0.42);
+      add(l.egg, l.friend ? -tall * 0.15 : 0, tall * (l.friend ? 0.16 : 0.12), tall * (l.friend ? 0.3 : 0.36));
+      return;
+    }
     const hy = tall * 0.62, ht = tall * 0.4;
     if (l.friend) add(l.friend, ht * 0.18, hy + ht * 0.1, ht * 0.4);
     add(l.egg, -ht * 0.12, hy + ht * 0.14, ht * 0.38);
@@ -319,6 +324,7 @@ export default class StoryScene extends Phaser.Scene {
     this.title = logo ? this.add.image(w / 2, h - Math.round(h * BAR) - 92, 'logo').setScale(0.8)
       : this.add.text(w / 2, h - Math.round(h * BAR) - 92, s.title, { fontFamily: FONT, fontSize: '68px', fontStyle: '800', color: '#ffe08a' })
         .setOrigin(0.5).setStroke('#2a1a08', 12).setShadow(0, 4, '#000000', 8, true, true);
+    if (logo) this.scene.get('Game')?.logo?.destroy(); // shown here: not again over the first throw
     this.title.setDepth(25).setAlpha(0);
     this.tweens.add({ targets: this.title, alpha: 1, duration: 360, delay: 200 });
     this.tweens.add({ targets: this.title, scale: this.title.scale * 1.04, duration: s.ms, ease: 'Sine.easeOut' });

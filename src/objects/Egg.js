@@ -111,7 +111,7 @@ export default class Egg extends Phaser.GameObjects.Image {
   launch(vx, vy) {
     this.vx = vx; this.vy = vy;
     this.setMood('fly');
-    this.scene.tweens.add({ targets: this, scaleX: 0.82 * this.base, scaleY: 1.18 * this.base, duration: 110, yoyo: true });
+    this.scene.tweens.add({ targets: this, scaleX: 0.82 * this.base, scaleY: 1.18 * this.base, duration: 110, yoyo: true, onComplete: () => this.setScale(this.base) });
   }
   // the flutter: a quick stretch, like a wingbeat
   flap() {

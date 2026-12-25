@@ -12,10 +12,11 @@ export default class MapScene extends ScreenScene {
   constructor() { super('Map'); }
 
   painting() { return 'map'; }
-  back() { this.go('Levels'); } // the worlds are reached from the level path
+  back() { this.go('Levels', { world: this.from }); } // the worlds are reached from the level path: back to the same page
 
   build(data) {
     this.openCard = undefined;
+    this.from = data.from;
     const under = this.group(); // the trail across the middle, behind everything
     const low = this.group(-380, -266), high = this.group(380, 238), foot = this.group(); // two columns when wide
     this.low = low;
@@ -77,6 +78,7 @@ export default class MapScene extends ScreenScene {
   // one world, close up
   card(i) {
     if (this.modal) return;
+    if (this.redrawn) this.redrawn.open = i;
     const w = WORLDS[i], open = Save.hasWorld(i);
     const c = this.modal = this.add.container(0, 0).setDepth(20);
     this.openCard = i;
@@ -112,12 +114,13 @@ export default class MapScene extends ScreenScene {
 
   closeModal() {
     this.openCard = undefined;
+    if (this.redrawn) this.redrawn.open = undefined;
     super.closeModal();
   }
 
   // a picture that arrives while a card is up redraws the screen with the same card open
   update() {
     this.backdrop.sync();
-    if (!this.leaving && !this.touched && this.awaited.some((k) => this.textures.exists(k))) this.scene.restart({ focus: this.focus.at, open: this.openCard });
+    if (!this.leaving && !this.touched && this.awaited.some((k) => this.textures.exists(k))) this.again({ open: this.openCard, from: this.from });
   }
 }

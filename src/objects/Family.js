@@ -137,7 +137,7 @@ export default class Family {
       f.pic.setFlipX(side > 0);
       this.hearts((f.pic.x + s.egg.x) / 2, baseY - 120, 4);
       s.egg.setMood('happy');
-      s.banner(330, f.name + ' IS FREE!', '#c8f0a8', 64);
+      s.banner(330, f.name + ' SAYS THANK YOU!', '#c8f0a8', 64);
       s.audio.golden();
     });
     s.time.delayedCall(1500, () => {
@@ -161,7 +161,7 @@ export default class Family {
 
   // The thief's cage (or bubble) on the first nest of a world, with the stolen egg in it, and the friend if there is
   // one; the thief dozes beside it. Our egg lands with a thump, the door bursts open and the thief wakes up.
-  // `falling`: the thump is the egg dropping in at the very start (GameScene.fallen calls open). A press ends it all.
+  // (Not in level 1: there the story scene before it has shown it all, large.)
   rescue(nest, carrier) {
     const s = this.scene, who = villainOf(s.worldIdx), friend = carrier?.bird ? carrier : null;
     const side = nest.x < GAME_W / 2 ? 1 : -1;
@@ -198,9 +198,10 @@ export default class Family {
         } else if (s.textures.exists('cage_open')) holder.setTexture('cage_open');
         else s.tweens.add({ targets: holder, angle: side * 24, y: cy + 10, duration: 260, ease: 'Back.easeOut' });
         carrier?.release();
-        if (friend) this.hearts(cx, cy - 60, 3);
+        if (friend) { this.hearts(cx, cy - 60, 3); s.banner(330, 'YOU FREED ' + friend.name + '!', '#c8f0a8', 60); }
       });
-      later(800, () => {
+      const t = friend ? 1400 : 800; // (the words need their time)
+      later(t, () => {
         snore.remove();
         s.tweens.killTweensOf(thief);
         const awake = s.textures.exists(who.id + '_lunge') ? who.id + '_lunge' : who.id + '_fly';
@@ -209,11 +210,11 @@ export default class Family {
         s.banner(330, who.after, '#ffb95e', 56);
         s.audio.danger();
       });
-      later(1700, () => {
+      later(t + 800, () => {
         s.tweens.add({ targets: thief, y: thief.y - view.h, x: thief.x - side * 160, duration: 1100, ease: 'Quad.easeIn' });
         if (!bubble) s.tweens.add({ targets: holder, alpha: 0, y: holder.y + 30, duration: 500 });
       });
-      later(2900, () => r.finish());
+      later(t + 2100, () => r.finish());
     };
     r.finish = () => {
       timers.forEach((t) => t.remove());

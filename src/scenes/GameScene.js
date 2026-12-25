@@ -65,6 +65,7 @@ export default class GameScene extends Phaser.Scene {
     this.clean = true; // not one fall yet, from the first nest on
     this.recordSaid = false;
     this.missAt = {}; this.caught = false; // misses at each nest, and whether Robin has caught the egg yet this level
+    this.early = null; // a press that came just before the egg had settled, and is still held (its pointer, or 'key')
     this.dived = {}; this.dives = 0; // the Kingfisher's practice dives: at which nests, and how many
     const ease = this.level && Save.failsAt(this.levelIndex) >= (this.level.easy ? EASE_AFTER_LEARNING : EASE_AFTER);
     this.ease = ease;
@@ -83,11 +84,11 @@ export default class GameScene extends Phaser.Scene {
     // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
     // so the course is the same for everyone that day no matter which choices a player made earlier.
     this.today = dayNumber(); // the day this run belongs to, also when it goes on past midnight
-    this.seedBase = this.daily ? (dayNumber() * 7919 + 12345) | 0 : 0;
+    this.seedBase = this.daily ? (this.today * 7919 + 12345) | 0 : 0;
     this.throwIdx = 0;
     this.landed = 0; this.threat = null; this.crumbleT = null; this.noLand = null;
     // Endless runs set out from the meadow; the daily run starts somewhere else each day.
-    this.startWorld = this.daily ? dailyStartWorld(dayNumber()) : this.level ? this.level.world : 0;
+    this.startWorld = this.daily ? dailyStartWorld(this.today) : this.level ? this.level.world : 0;
     this.worldIdx = this.startWorld;
     this.world = WORLDS[this.worldIdx];
     this.registry.set('world', this.worldIdx);
@@ -105,7 +106,7 @@ export default class GameScene extends Phaser.Scene {
     // so a pause/resume can't teleport moving nests (absolute wall time would).
     this.clock = 0;
     this.registry.set('score', 0);
-    this.registry.set('best', this.daily ? Save.dailyBest : Save.best); // persistence is owned by SaveStore
+    this.registry.set('best', this.daily ? Save.dailyBestOn(this.today) : Save.best); // persistence is owned by SaveStore
     this.registry.set('bestLabel', this.daily ? 'TODAY' : 'BEST');
     this.registry.set('near', false);
     this.registry.set('newBest', false);
@@ -186,7 +187,7 @@ export default class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-SPACE', this.onKeySpace, this);
     this.input.keyboard.on('keyup-SPACE', this.onUp, this);
     // the window lost the keyboard: a held SPACE is never reported as let go, so the charge is dropped (this pauses nothing)
-    const keysLost = () => { if (this.byKey) this.cancelCharge(); };
+    const keysLost = () => { if (this.byKey || this.early === 'key') this.cancelCharge(); };
     window.addEventListener('blur', keysLost);
     this.input.keyboard.on('keydown-LEFT', () => this.pickChoice(-1));
     this.input.keyboard.on('keydown-RIGHT', () => this.pickChoice(1));
@@ -225,7 +226,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // back from a story scene: the tap that ended it is not a throw
-  afterStory() { this.inputLockUntil = this.time.now + 300; }
+  afterStory() { this.early = null; this.inputLockUntil = this.time.now + 300; }
 
   // The screen changed shape: the play column stays put, everything around it is fitted again.
   // Nothing in the run is touched.
@@ -552,8 +553,8 @@ export default class GameScene extends Phaser.Scene {
     const seen = this.registry.get('memSeen') || {};
     if (!seen[l.world]) this.registry.set('memSeen', { ...seen, [l.world]: memoryPieces(l.world) });
     const first = !Save.levelDone(this.levelIndex) && !Save.failsAt(this.levelIndex);
-    // the first time at the start of a world: the egg breaks the thief's cage open (the very first time, by dropping in)
-    if (l.step === 0 && first && this.passenger) this.family.rescue(this.current, this.passenger);
+    // the first time at the start of a world: the egg breaks the thief's cage open (level 1's is in the story scene before it)
+    if (l.step === 0 && l.world > 0 && first && this.passenger) this.family.rescue(this.current, this.passenger);
     if (this.levelIndex === 0 && Save.isNew) { this.fallIn(); return; }
     // he is seen far off: looking for his lost egg in the first half (the Meadow shows him at once), or with the one he took
     const far = !this.villain && ((l.step < halfOf(l.world) && (l.step > 0 || l.world === 0)) || isStolen(l));
@@ -564,6 +565,18 @@ export default class GameScene extends Phaser.Scene {
     const thought = this.passenger ? [[parentTex(this, this.worldIdx, secondHalf(l)), 96, -22, 8], ['heart', 34, 46, -26]]
       : [[lostTex(this, this.worldIdx, secondHalf(l)), 50, 0, 14], [villainOf(this.worldIdx).holder, 104, 0, 4]];
     this.time.delayedCall(500, () => this.family.think(x + 120, baseY - 190, thought));
+    if (l.world === 0 && l.step === 0) this.time.delayedCall(2300, () => this.mission()); // (after the level's name)
+  }
+
+  // level 1: what it is all about, in words, and then who is after them
+  mission() {
+    if (this.state === 'won' || this.state === 'over') return;
+    this.banner(330, 'TAKE THE EGG HOME!', '#ffe08a', 60);
+    this.time.delayedCall(2300, () => {
+      if (this.state === 'won' || this.state === 'over') return;
+      this.passBy(this.current);
+      this.banner(330, villainOf(0).after, '#ffb95e', 56);
+    });
   }
 
   // its shell shows how near its family is; in a friend's half of the world, the friend carries it
@@ -590,7 +603,7 @@ export default class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: parts, y: '+=34', duration: 760, yoyo: true, repeat: 5, ease: 'Sine.easeInOut' });
   }
 
-  // The very first thing in the game: the egg drops out of the sky into a nest with a lost little egg in it.
+  // The very first thing in the game: the egg drops out of the sky into the nest where Robin and the little egg wait.
   // A press ends it at once, and is already the first throw.
   fallIn() {
     const { x, baseY } = this.current, rest = baseY - 16 * this.current.scaleVal;
@@ -612,7 +625,8 @@ export default class GameScene extends Phaser.Scene {
     this.passenger?.hop();
     this.audio.land();
     this.burst(this.current.x, this.current.baseY - 10, true, 0xffe9a8);
-    if (this.rescue) this.rescue.open(); else this.family.hearts(this.current.x, this.current.baseY - 90, 3);
+    this.family.think(this.current.x + 120, this.current.baseY - 190, [[parentTex(this, this.worldIdx), 96, -22, 8], ['heart', 34, 46, -26]]);
+    this.mission();
   }
 
   // A gust comes and goes, and turns about each time. It only changes while the egg is still: a throw keeps
@@ -767,6 +781,7 @@ export default class GameScene extends Phaser.Scene {
     const btn = pauseSpot(!!this.level), px = pointer.x - view.ox; // px: in the play column's coordinates
     if (Math.abs(px - btn.x) <= btn.size / 2 && Math.abs(pointer.y - hudInset() - btn.y) <= btn.size / 2) return;
     if (this.state === 'riding') { this.popBubble(); return; }
+    if (this.tooEarly(pointer)) return;
     if (flying) { this.flutter(); return; }
     if (this.state === 'won') { this.skipStory(); return; }
     if (this.choiceNests && this.state === 'idle') {
@@ -797,7 +812,24 @@ export default class GameScene extends Phaser.Scene {
   onKeySpace(e) {
     if (e && e.repeat) return;
     this.audio.init();
+    if (this.tooEarly('key')) return;
     if (this.state === 'riding') this.popBubble(); else if (this.state === 'flying') this.flutter(); else if (this.state === 'won') this.skipStory(); else this.beginCharge(true);
+  }
+
+  // The next press often comes a moment before the egg has settled. Held on, it charges as soon as the egg can be thrown
+  // (chargeEarly); let go before that, it was nothing.
+  tooEarly(press) {
+    if (this.state !== 'settling' && !(this.state === 'flying' && !this.noLand && this.aboutToLand())) return false;
+    this.early = press;
+    return true;
+  }
+
+  chargeEarly() {
+    const press = this.early, key = press === 'key';
+    this.early = null;
+    if (this.choiceNests || (!key && !press.isDown)) return; // which of two nests: that press could not know yet
+    if (!key) this.pressY = press.y;
+    this.beginCharge(key);
   }
 
   skipStory() { if (this.registry.get('state') === 'playing' && this.time.now > this.skipFrom) this.wrapUp?.(); }
@@ -812,6 +844,7 @@ export default class GameScene extends Phaser.Scene {
   // Called when the game pauses: a charge needs a finger/key held down, and that hold does not
   // survive a pause — so drop it rather than resume into a ring that sweeps by itself.
   cancelCharge() {
+    this.early = null;
     if (this.state !== 'charging') return;
     this.state = 'idle';
     this.meter.clear();
@@ -829,6 +862,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onUp(e) {
+    this.early = null;
     this.audio.init(); // phones only let sound start once a finger lifts
     // Guards independently of update() stopping: a queued pointerup/keyup must not
     // be able to launch() if it's delivered while paused or right as resume catches up.
@@ -885,6 +919,7 @@ export default class GameScene extends Phaser.Scene {
 
   // Up in a bubble, swaying over the next nest. A tap (or waiting too long) lets the egg drop.
   startRide() {
+    this.early = null;
     this.state = 'riding';
     this.rides++;
     this.sprung = false; this.fluttered = false; this.dropping = false; this.cause = null;
@@ -916,6 +951,7 @@ export default class GameScene extends Phaser.Scene {
   // A mushroom throws the egg on by itself, straight into the next nest.
   springUp() {
     if (this.state !== 'settling') return;
+    this.early = null;
     this.stopHop();
     if (this.current.portal) { this.throughPortal(); return; }
     const T = this.computeT(), v = this.aimVelocity(T), m = this.current;
@@ -1000,6 +1036,7 @@ export default class GameScene extends Phaser.Scene {
     const t = this.clock;
     this.nests.forEach((n) => n.update(t));
     if (this.glowEgg && this.glowNest) this.glowEgg.x = this.glowNest.x;
+    if (this.early && this.state === 'idle') this.chargeEarly();
     if (this.state === 'idle') this.tryDive();
     if (this.threat) this.threat.update(t);
     this.updateCrumble(dt, t);
@@ -1329,9 +1366,9 @@ export default class GameScene extends Phaser.Scene {
     // Every run feeds the all-time best (and so the egg colours); a daily run also tracks today's best.
     const wasLoaded = Save.loaded;
     const newAll = Save.submit(this.score);
-    const newDay = this.daily && Save.submitDaily(this.score);
+    const newDay = this.daily && Save.submitDaily(this.score, this.today);
     if (this.daily ? newDay : newAll) {
-      this.registry.set('best', this.daily ? Save.dailyBest : Save.best);
+      this.registry.set('best', this.daily ? Save.dailyBestOn(this.today) : Save.best);
       // Don't announce a "new best" against a record that hasn't loaded yet (slow cloud load).
       if (wasLoaded) this.registry.set('newBest', true);
     }
@@ -1506,7 +1543,7 @@ export default class GameScene extends Phaser.Scene {
     this.state = 'over';
     // "So close": the egg was within about 2.5 nest half-widths (roughly 30 ms of timing) of the target when it fell past it.
     this.registry.set('near', this.missRatio !== null && this.missRatio < 2.5);
-    if (this.daily && this.score > 0) Save.finishDaily();
+    if (this.daily && this.score > 0) Save.finishDaily(this.today);
     const caught = this.passenger?.bird && this.passenger.egg ? this.passenger : null;
     if (caught) this.family.caught(caught);
     if (this.level) {
@@ -1524,7 +1561,7 @@ export default class GameScene extends Phaser.Scene {
   // so this only closes today's run (as a fall would) and saves.
   quitRun() {
     if (this.level || this.state === 'over') return;
-    if (this.daily && this.score > 0) Save.finishDaily();
+    if (this.daily && this.score > 0) Save.finishDaily(this.today);
     Save.flush(true);
   }
 
@@ -1542,6 +1579,8 @@ export default class GameScene extends Phaser.Scene {
     this.sprung = false; this.dropping = false; this.cause = null;
     this.trail.stop();
     this.current.restore();
+    this.shelter(this.current); // the lightning has gone on counting meanwhile
+    this.early = null;
     this.egg.setMood('idle');
     this.streak = 0;
     this.registry.set('combo', 1);

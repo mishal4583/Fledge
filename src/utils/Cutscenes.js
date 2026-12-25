@@ -9,10 +9,10 @@
 //   cam    [from, to], each [x, y, zoom]: the middle of what is seen, as parts of the backdrop (0..1)
 //   column the backdrop is tall: on a wide screen it is not stretched to the full width
 //   cast   who is in it (positions and sizes as parts of the backdrop, sizes of its height), drawn in this order:
-//            { k: [keys], x, y, h, flip, at: shown from, to: [x, y, ms, ease, delay], swap: [ms, keys], fade: [ms, alpha],
+//            { k: [keys], x, y, h, flip, at: shown from, to: [x, y, ms, ease, delay] (or a list of those), swap: [ms, keys], fade: [ms, alpha],
 //              act, loot, glow: ms, trail, tint, alpha }
 //          act: bob, hop, sob, shake, laugh, tumble, peek, sway, spin
-//          loot: the stolen egg (and friend) in his cage, drawn while he has his carrying picture; inside: in this cage
+//          loot: the stolen egg (and friend) in his cage, drawn while he has his carrying picture; inside: in this cage, by itself
 //   fx     world weather and effects: rain, snow, embers, leaves, dust, mist, fireflies, motes, wind, speed, dark,
 //          light, vignette, eyes (opening for the first time)
 //   flash, shake  at these ms;   sound  [[ms, name], ...] (AudioManager)
@@ -35,7 +35,7 @@ export const SCENES = [{ id: 'open', n: 0, world: 0, before: 0, title: 'FLEDGE' 
 const nOf = (i, k) => (WORLDS[i].uid < 8 ? WORLDS[i].uid * 5 + k : 42 + (WORLDS[i].uid - 8) * 5 + k - 1);
 WORLDS.forEach((w, i) => {
   if (i > 0) SCENES.push({ id: 'way' + (i - 1), n: nOf(i - 1, 5), world: i - 1, before: first(i), title: 'THE WAY AHEAD' });
-  SCENES.push({ id: 'thief' + i, n: nOf(i, 1), world: i, before: i === 0 ? 1 : first(i), title: i === LAST ? 'THE DARK' : 'THE THIEF' });
+  SCENES.push({ id: 'thief' + i, n: nOf(i, 1), world: i, before: first(i), title: i === LAST ? 'THE DARK' : 'THE THIEF' });
   SCENES.push({ id: 'other' + i, n: nOf(i, 2), world: i, before: first(i) + halfOf(i), title: i === LAST ? 'STOLEN LIGHT' : 'THE OTHER EGG' });
   SCENES.push({ id: 'showdown' + i, n: nOf(i, 3), world: i, before: lastOf(i), title: 'SHOWDOWN' });
   SCENES.push({ id: 'beaten' + i, n: nOf(i, 4), world: i, won: lastOf(i), title: i === LAST ? 'THE MASK FALLS' : 'BEATEN!' });
@@ -105,6 +105,65 @@ function thief(w) {
         { k: egg('sad'), x: 0.4, y: 0.8, h: 0.13, swap: [1300, egg('brave')], act: 'peek' },
       ],
       think: { x: 0.47, y: 0.6, at: 1400, ms: 1100, icons: [[['cage'], 96, -16, 0], [[ANGRY], 60, 44, -34]] },
+    },
+  ];
+}
+
+// The first theft of all, told in words too: whose egg it is, who is in the cage with it, and how our egg
+// sets them free. Level 1 goes straight on from here, with Robin and the egg beside it (in later worlds the cage is
+// broken open in the level itself: Family.rescue).
+function firstTheft() {
+  const w = 0, f = friendOf(w), sky = WEATHER[at(w)], cage = [0.595, 0.29]; // (where the cage in his hand is)
+  const family = [
+    { k: cry(w), x: 0.42, y: 0.49, h: 0.17, act: 'sob' },
+    { k: cry(w), x: 0.59, y: 0.49, h: 0.155, flip: true, act: 'sob' },
+  ];
+  return [
+    { // he swoops in and takes the egg out of the nest
+      bg: nestBg(w), ms: 2800, cam: [[0.5, 0.45, 1.15], [0.5, 0.45, 1.05]], fx: [sky], shake: [800], flash: [800], title: 'THE THIEF',
+      sound: [[300, 'whoosh'], [800, 'danger']], say: 'Pinch the thief stole a baby egg!',
+      cast: [
+        { k: parent(w), x: 0.42, y: 0.49, h: 0.17, act: 'bob', fade: [800, 0] },
+        { k: parent(w), x: 0.59, y: 0.49, h: 0.155, flip: true, act: 'bob', fade: [800, 0] },
+        ...family.map((c) => ({ ...c, at: 800 })),
+        { k: lost(w), x: 0.505, y: 0.515, h: 0.075, to: [0.56, 0.36, 300, 'Quad.easeIn', 750], fade: [1000, 0] },
+        { k: pose(w, 'lunge'), x: 0.8, y: -0.25, h: 0.42, to: [0.54, 0.36, 800, 'Quad.easeOut'], swap: [1100, pose(w, 'carry')], loot: loot(w, false), act: 'laugh' },
+      ],
+    },
+    { // Robin flies at him to get it back, and is shut in with it
+      bg: nestBg(w), ms: 3500, cam: [[0.5, 0.48, 1.0], [0.56, 0.36, 1.3]], fx: [sky, 'dark'], shake: [1250], flash: [1250],
+      sound: [[300, 'whoosh'], [1250, 'crack'], [1700, 'danger']], say: 'Brave little Robin tried to save it, and got caught.',
+      cast: [
+        ...family,
+        { k: pose(w, 'carry'), x: 0.54, y: 0.36, h: 0.42, loot: loot(w, false), act: 'laugh', fade: [1250, 0] },
+        { k: [f.id + '_fly', 'bird' + f.i], x: 0.36, y: 0.74, h: 0.15, to: [...cage, 950, 'Quad.easeIn', 300], fade: [1150, 0] },
+        { k: pose(w, 'carry'), x: 0.54, y: 0.36, h: 0.42, at: 1250, to: [0.7, -0.35, 1100, 'Quad.easeIn', 2700], loot: loot(w, false, f), act: 'laugh' },
+        { k: egg('gasp'), x: 0.41, y: 0.82, h: 0.13, act: 'peek', swap: [1900, egg('brave')] },
+      ],
+    },
+    { // the thief asleep: our egg jumps on the cage, and it breaks open; that wakes him
+      bg: lairBg(w), ms: 5000, cam: [[0.5, 0.52, 1.0], [0.51, 0.58, 1.12]], fx: [sky, 'vignette'], shake: [1900, 3900], flash: [1900],
+      sound: [[1350, 'whoosh'], [1900, 'crack'], [2200, 'golden'], [3900, 'danger']], say: 'While Pinch slept, the egg broke the cage open!',
+      cast: [
+        { k: pose(w, 'sleep'), x: 0.42, y: 0.45, h: 0.38, act: 'bob', swap: [3900, pose(w, 'lunge')] },
+        { k: [villainOf(w).holder], x: 0.58, y: 0.68, h: 0.3, swap: [1900, ['cage_open', 'cage']], loot: { egg: lost(w), friend: [f.id + '_sad', 'bird' + f.i], inside: true } },
+        { k: lost(w), x: 0.555, y: 0.73, h: 0.08, at: 1900, to: [0.52, 0.86, 600, 'Bounce.easeOut', 2150], act: 'hop' },
+        { k: [f.id + '_fly', 'bird' + f.i], x: 0.6, y: 0.71, h: 0.16, at: 1900, to: [0.6, 0.47, 800, 'Back.easeOut', 2100], act: 'bob' },
+        { k: egg('brave'), x: 0.3, y: 0.85, h: 0.14, swap: [2100, ['eggHappy', 'egg']],
+          to: [[0.44, 0.85, 600, 'Back.easeOut', 500], [0.56, 0.4, 350, 'Quad.easeOut', 1350], [0.58, 0.53, 180, 'Quad.easeIn', 1720], [0.44, 0.85, 600, 'Bounce.easeOut', 2000]] },
+        ...[[0.48, 2500], [0.54, 2750], [0.51, 3050]].map(([x, t]) => ({ k: [HEART], x, y: 0.76, h: 0.05, at: t, to: [x, 0.6, 1100, 'Sine.easeOut', t], fade: [t + 800, 0] })),
+      ],
+    },
+    { // away, all three of them, and he comes after them
+      bg: ['bg_' + at(w), 'bgw_' + at(w)], bgWide: ['bgw_' + at(w), 'bg_' + at(w)], ms: 3200, cam: [[0.5, 0.6, 1.1], [0.5, 0.45, 1.0]], fx: [sky], sound: [[200, 'whoosh'], [1500, 'golden']],
+      say: 'Now to take the baby egg home!',
+      cast: [
+        { k: pose(w, 'lunge'), x: 0.2, y: 1.2, h: 0.26, to: [0.27, 0.84, 2600, 'Sine.easeOut', 500], act: 'shake' },
+        { k: lost(w), x: 0.24, y: 0.955, h: 0.05, to: [0.6, 0.595, 2300, 'Sine.easeOut'], act: 'bob' },
+        { k: [f.id + '_fly', 'bird' + f.i], x: 0.24, y: 0.9, h: 0.11, to: [0.6, 0.54, 2300, 'Sine.easeOut'], act: 'bob' },
+        { k: egg('brave'), x: 0.1, y: 0.95, h: 0.1, to: [0.32, 0.58, 2400, 'Sine.easeOut'], act: 'spin', trail: true },
+      ],
+      think: { x: 0.66, y: 0.38, at: 1300, ms: 1700, icons: [[parent(w), 96, -22, 8], [[HEART], 34, 46, -26]] },
     },
   ];
 }
@@ -323,13 +382,12 @@ const SHOTS = {
   // Story v2: no parents, no past. Darkness, his eyes open, he is alone in a Meadow nest with a golden feather.
   // (The old opening's pictures are kept for later: the storm for the Storm, the royal family for the very end.)
   open: () => [
-    { bg: ['cin_open4'], ms: 3200, cam: [[0.5, 0.58, 1.35], [0.5, 0.56, 1.2]], fx: ['eyes', 'fireflies'], title: 'FLEDGE', logo: true, sound: [[1300, 'land']],
-      say: 'Far away, a little egg woke up. All alone.' },
-    { bg: ['cin_open4'], ms: 3000, cam: [[0.5, 0.56, 1.2], [0.5, 0.52, 1.05]], fx: ['fireflies'], sound: [[1800, 'golden']],
-      say: 'Who was he? Where had he come from?',
-      cast: [{ k: ['feather_gold'], x: 0.6, y: 0.12, h: 0.07, to: [0.57, 0.62, 2200, 'Sine.easeOut'], act: 'sway' }],
-      think: { x: 0.6, y: 0.4, at: 700, ms: 1900, icons: [[['st_ask'], 86, 0, 0]] } },
+    { bg: ['cin_open4'], ms: 3600, cam: [[0.5, 0.42, 1.25], [0.5, 0.45, 1.05]], fx: ['eyes', 'fireflies'], title: 'FLEDGE', logo: true, sound: [[1300, 'land'], [2700, 'golden']],
+      say: 'A little egg woke up all alone. Who was he?',
+      cast: [{ k: ['feather_gold'], x: 0.6, y: 0.12, h: 0.07, to: [0.57, 0.62, 1700, 'Sine.easeOut', 1200], act: 'sway' }],
+      think: { x: 0.6, y: 0.4, at: 1800, ms: 1600, icons: [[['st_ask'], 86, 0, 0]] } },
   ],
+  thief0: firstTheft,
   end: () => [
     { bg: ['cin_end4', 'cin_end3'], ms: 4200, cam: [[0.25, 0.5, 1.0], [0.75, 0.5, 1.0]], fx: ['motes', 'fireflies'], sound: [[200, 'golden']],
       say: 'The light was home. And so was he.' },

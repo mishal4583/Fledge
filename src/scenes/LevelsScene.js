@@ -54,8 +54,9 @@ export default class LevelsScene extends ScreenScene {
 
     const play = this.press(g, 262, 1212, 400, 104, { text: 'PLAY LEVEL ' + (next + 1), size: 42, sprigs: true, onTap: () => this.play(next) });
     this.items.unshift(this.items.pop()); // Enter plays: it comes before the back button for the keyboard
-    this.press(g, 580, 1212, 196, 104, { kind: 'leaf', radius: 46, text: 'WORLDS', size: 32, onTap: () => this.go('Map') });
+    this.press(g, 580, 1212, 196, 104, { kind: 'leaf', radius: 46, text: 'WORLDS', size: 32, onTap: () => this.go('Map', { from: world }) });
     this.playButton = play;
+    if (data.memory) this.time.delayedCall(0, () => this.showMemory(world));
   }
 
   // Beside each family's nest: the little egg still to be brought there (in the thief's cage, if he has it),
@@ -176,6 +177,7 @@ export default class LevelsScene extends ScreenScene {
 
   showMemory(world) {
     if (this.modal) return;
+    if (this.redrawn) this.redrawn.memory = true;
     const key = memoryOf(world), pieces = memoryPieces(world), got = pieces.reduce((n, m) => n + (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1), 0);
     const c = this.modal = this.add.container(0, 0).setDepth(20);
     const dim = this.add.rectangle(GAME_W / 2, 640, 10000, 10000, 0x14240c, 0.68);
@@ -194,6 +196,11 @@ export default class LevelsScene extends ScreenScene {
     this.focus.ring.clear();
   }
 
+  closeModal() {
+    if (this.redrawn) this.redrawn.memory = false;
+    super.closeModal();
+  }
+
   play(index) { this.run(false, index); }
 
   turn(to) {
@@ -202,5 +209,5 @@ export default class LevelsScene extends ScreenScene {
   }
 
   // a late picture redraws the same page
-  redraw() { if (!this.leaving) this.scene.restart({ focus: this.focus.at, world: this.world }); }
+  redraw() { this.again({ world: this.world }); }
 }

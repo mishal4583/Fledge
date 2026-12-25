@@ -13,6 +13,7 @@ import { startRun } from '../utils/Run.js';
 export default class ScreenScene extends Phaser.Scene {
   create(data) {
     YT.gameReady();
+    this.sys.settings.data = {}; // or the next visit without any would be given these again: an old page, a closed card
     this.registry.set('state', 'menu');
     this.audio = this.registry.get('audio');
     this.audio.setWorld(WORLDS[0].sound);
@@ -26,6 +27,7 @@ export default class ScreenScene extends Phaser.Scene {
     this.stale = false; // its words have changed: draw it again
     this.modal = null;
     this.leaving = false;
+    this.redrawn = null;
     this.art = null;
     // Drawn again under a finger that came down in the very instant before: the new button takes over the press (see
     // tappable in utils/Ui.js), or the tap would be lost.
@@ -123,9 +125,12 @@ export default class ScreenScene extends Phaser.Scene {
     start();
   }
 
-  go(key) { this.leave(() => this.scene.start(key)); }
+  go(key, data) { this.leave(() => this.scene.start(key, data)); }
   run(daily, level = null) { this.leave(() => { this.audio.init(); startRun(this, daily, level); }); }
-  redraw() { if (!this.leaving) this.scene.restart({ focus: this.focus.at }); }
+  redraw() { this.again(); }
+  // Drawn again on the next frame. A card opened or closed before that is passed on in `redrawn` (what the new screen is
+  // built from), or it would be lost.
+  again(data = {}) { if (!this.leaving) this.scene.restart(this.redrawn = { focus: this.focus.at, ...data }); }
   back() { this.go('Menu'); }
   closeModal() { this.modal?.destroy(); this.modal = null; this.focus.draw(); }
   build() {}
