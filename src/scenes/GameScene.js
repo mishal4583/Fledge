@@ -535,7 +535,7 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
     this.hits++; // counted at once: the next nest depends on it
-    const last = this.hits >= l.boss.hits, [x, y] = v.middle, stolen = this.level ? isStolen(l) : v.loot.length > 0;
+    const world = this.worldIdx, last = this.hits >= l.boss.hits, [x, y] = v.middle, stolen = this.level ? isStolen(l) : v.loot.length > 0;
     if (last && !this.level) l.won = true;
     this.tweens.add({
       targets: a, x, y, angle: 720, duration: 300, ease: 'Quad.easeIn',
@@ -547,7 +547,7 @@ export default class GameScene extends Phaser.Scene {
         this.cameras.main.shake(140, 0.005);
         this.flood?.shove(170);
         if (!last) { v.knock(1.4); return; }
-        if (!this.level) this.climb.won(stolen ? v.dropLoot() : null);
+        if (!this.level) this.climb.won(stolen ? v.dropLoot() : null, world);
         else if (stolen) { // won back: it comes flying over
           this.takeEgg(...v.dropLoot());
           this.passenger.hurry = 2;
@@ -1516,7 +1516,7 @@ export default class GameScene extends Phaser.Scene {
     bird.setScale(0.3 * k);
     this.tweens.add({ targets: bird, y: nest.baseY - 190, scale: 1.7 * k, duration: 420, ease: 'Back.easeOut' });
     this.tweens.add({ targets: bird, x: nest.x + (nest.x < GAME_W / 2 ? 420 : -420), y: nest.baseY - 420, alpha: 0, delay: 1500, duration: 800, ease: 'Quad.easeIn', onComplete: () => bird.destroy() });
-    this.banner(930, 'NEW BIRD: ' + BIRDS[i].name + '!', '#c8f0a8', 46);
+    this.banner(this.climb ? 984 : 930, 'NEW BIRD: ' + BIRDS[i].name + '!', '#c8f0a8', 46);
     this.audio.golden();
   }
 
@@ -1813,6 +1813,7 @@ export default class GameScene extends Phaser.Scene {
     if (msg !== this._coachMsg) {
       this._coachMsg = msg;
       this.coachTxt.setText(msg).setVisible(!!msg);
+      if (msg) this.climb?.hush(); // both stand at the same place
     }
   }
 

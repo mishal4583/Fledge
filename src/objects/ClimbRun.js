@@ -3,7 +3,7 @@
 import { GAME_W, STAGE_NESTS } from '../utils/Constants.js';
 import { Save } from '../utils/SaveStore.js';
 import { WORLDS, worldIndexAt } from '../utils/Worlds.js';
-import Climb, { EVENTS, GIFTS, GIFT_BIG, TRICKS, tipBit } from '../utils/Climb.js';
+import Climb, { EVENTS, GIFTS, GIFT_BIG, TRICKS, tipBit, theWorld } from '../utils/Climb.js';
 import { featherSpot, POWER_CENTER } from '../utils/Throw.js';
 import { onRing } from '../utils/Levels.js';
 import { villainOf } from '../utils/Villains.js';
@@ -83,9 +83,9 @@ export default class ClimbRun {
   land(n, perfect, comboMult) {
     const s = this.scene;
     this.lines = 0;
-    this.tip?.destroy(); this.tip = null; // it was about the throw just made
+    this.hush(); // it was about the throw just made
     this.clean++;
-    if (this.height > this.record && this.record >= STAGE_NESTS && !this.said) {
+    if (this.height > this.record && this.record >= STAGE_NESTS && !this.said && s.landed % STAGE_NESTS) { // (a new world's name comes first)
       this.said = true;
       s.banner(236, 'YOUR HIGHEST CLIMB EVER!', '#ffd76a', 38);
     }
@@ -145,7 +145,7 @@ export default class ClimbRun {
       return;
     }
     s.makeVillain(); // he says himself what he is up to
-    s.banner(LINE_Y, kind === 'duel' ? `Perfect landings throw acorns!  +${what.reward}` : `Reach the ${next} to escape!  +${what.reward}`, '#ffffff', 34);
+    s.banner(LINE_Y, kind === 'duel' ? `Perfect landings throw acorns!  +${what.reward}` : `Reach ${theWorld(next)} to escape!  +${what.reward}`, '#ffffff', 34);
   }
 
   // The next world is reached.
@@ -168,18 +168,19 @@ export default class ClimbRun {
   // (the scene has not moved on to the next world yet)
   stageWorld() { return this.scene.worldIdx; }
 
-  // The last acorn has hit him. loot: where the egg he had comes loose, or null
-  won(loot) {
+  // The last acorn has hit him. loot: where the egg he had comes loose, or null; world: whose egg it is (the hit may land
+  // when the next world has begun)
+  won(loot, world) {
     const s = this.scene, n = s.current;
-    if (loot) this.free(...loot);
+    if (loot) this.free(...loot, world);
     this.award(EVENTS.duel.reward, n, 'THIEF BEATEN!');
     this.tally('duel', 1, n);
     this.tell();
   }
 
   // the stolen egg sails off home
-  free(x, y) {
-    const s = this.scene, e = s.add.image(x, y, lostTex(s, s.worldIdx, true)).setDepth(8.5);
+  free(x, y, world) {
+    const s = this.scene, e = s.add.image(x, y, lostTex(s, world, true)).setDepth(8.5);
     e.setScale(58 / e.height);
     s.tweens.add({ targets: e, x: GAME_W / 2, y: y - 160, angle: 360, duration: 700, ease: 'Quad.easeOut' });
     s.tweens.add({ targets: e, y: y - 900, alpha: 0, delay: 1100, duration: 1300, ease: 'Sine.easeIn', onComplete: () => e.destroy() });
@@ -211,17 +212,29 @@ export default class ClimbRun {
       this.lines = 0; // it matters more than the missions before it
       line((got.rank.stars ? 'A NEW STAR: ' : 'NEW RANK: ') + got.rank.name + '!', '#ffe08a', 50);
       line(got.rank.reward, '#ffffff', 30);
+      this.promote();
       s.audio.milestone(5);
       got.hatched.forEach((i) => s.hatch(i, n));
     } else line('DONE!  ' + got.done.text, '#c8f0a8', 34);
     s.audio.golden();
   }
 
+  // what the new rank gives works from this very nest on (a start elsewhere and a first gift wait for the next run)
+  promote() {
+    const s = this.scene, before = this.perks, now = this.perks = Save.perks;
+    if (now.flutter) s.flutterOn = true;
+    if (now.life && !before.life) s.registry.set('lives', (s.registry.get('lives') || 0) + 1);
+    if (now.trail && !before.trail) s.heat();
+  }
+
+  // something else is to be read at the foot of the screen
+  hush() { this.tip?.destroy(); this.tip = null; }
+
   // what the panels at the top show
   tell() {
     const s = this.scene, e = this.event, left = STAGE_NESTS - 1;
     const text = !e || e.won ? '' : e.kind === 'feathers' ? `FEATHERS ${e.got}/${left}` : e.kind === 'gold' ? 'GOLD RUSH' : e.kind === 'duel' ? `HITS ${Math.min(s.hits, e.boss.hits)}/${e.boss.hits}` : 'ESCAPE!';
     s.registry.set('event', text);
-    s.registry.set('gifts', Object.keys(this.gifts).map((g) => GIFTS[g].hud).join('  ·  '));
+    s.registry.set('gifts', Object.keys(this.gifts).map((g) => GIFTS[g].hud).join('\n'));
   }
 }

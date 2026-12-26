@@ -238,6 +238,7 @@ export default class Climb {
 // Three missions to a rank; all three done, and the next rank is yours with its reward. sum: adds up over the runs;
 // otherwise it has to be done in one run.
 const worldName = (n) => WORLDS[(n - 1) % WORLDS.length].name;
+export const theWorld = (name) => (name === 'AUTUMN' ? name : 'the ' + name); // in a sentence
 const KINDS = {
   nests: { sum: true, text: (n) => `Land in ${n} nests` },
   perfect: { sum: true, text: (n) => `Land ${n} perfect throws` },
@@ -247,7 +248,7 @@ const KINDS = {
   duel: { sum: true, text: (n) => (n === 1 ? 'Beat a thief in a duel' : `Beat ${n} thieves in duels`) },
   egg: { sum: true, text: (n) => `Save ${n} sleeping or stolen eggs` },
   hard: { sum: true, text: (n) => `Land in ${n} nests marked +3` },
-  stage: { text: (n) => (n > WORLDS.length ? `Reach world ${n}` : `Reach the ${worldName(n)}`) },
+  stage: { text: (n) => (n > WORLDS.length ? `Reach world ${n}` : `Reach ${theWorld(worldName(n))}`) },
   score: { text: (n) => `Score ${n} in one run` },
   combo: { text: (n) => `Get a ×${n} combo` },
   clean: { text: (n) => `${n} nests without a fall` },

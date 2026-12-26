@@ -159,7 +159,7 @@ export default class UIScene extends Phaser.Scene {
     at(this.bestP, wide ? -471 : GAME_W - 234, wide ? 160 : 24, wide ? 1.36 : 1);
     at(this.stageP, wide ? -478 : 250, wide ? 296 : 24, wide ? 1.36 : 1);
     at(this.lifeP, wide ? -438 : 58, wide ? 450 : 148 + low);
-    at(this.giftP, wide ? -372 : 24, wide ? 464 : 206, wide ? 1.2 : 1);
+    at(this.giftP, wide ? -372 : 24, wide ? 464 : 214, wide ? 1.2 : 1);
     const p = pauseSpot(this.inLevel);
     at(this.pauseP, p.x, p.y, p.scale);
     at(this.comboP, GAME_W / 2, (wide ? 52 : 154) + low);
