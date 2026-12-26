@@ -69,7 +69,8 @@ export default class ScreenScene extends Phaser.Scene {
       const pic = this.add.image(622, 82, picture);
       g.add(pic.setScale(48 / Math.max(pic.width, pic.height)));
     }
-    g.add(label(this, picture ? 668 : 644, 84, count, 34));
+    const n = label(this, picture ? 668 : 644, 84, count, 34);
+    g.add(n.setScale(Math.min(1, (picture ? 52 : 104) / n.width)));
   }
 
   // true when the picture is there; otherwise the screen is redrawn when it arrives

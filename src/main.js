@@ -9,6 +9,7 @@ import EggsScene from './scenes/EggsScene.js';
 import MapScene from './scenes/MapScene.js';
 import LevelsScene from './scenes/LevelsScene.js';
 import DailyScene from './scenes/DailyScene.js';
+import ClimbScene from './scenes/ClimbScene.js';
 import GameScene from './scenes/GameScene.js';
 import UIScene from './scenes/UIScene.js';
 import LazyScene from './scenes/LazyScene.js';
@@ -28,7 +29,7 @@ const game = new Phaser.Game({
   render: { powerPreference: 'high-performance', antialias: true },
   disableContextMenu: true,
   disableVisibilityChange: true, // pause/resume must come from ytgame.system only, not the browser Page Visibility API
-  scene: [BootScene, MenuScene, BirdsScene, EggsScene, MapScene, LevelsScene, DailyScene, GameScene, UIScene, LazyScene, StorybookScene, StoryScene], // the story plays over everything
+  scene: [BootScene, MenuScene, BirdsScene, EggsScene, MapScene, LevelsScene, DailyScene, ClimbScene, GameScene, UIScene, LazyScene, StorybookScene, StoryScene], // the story plays over everything
 });
 
 followWindow(game, parent);

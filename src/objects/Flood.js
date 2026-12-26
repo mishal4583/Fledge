@@ -81,6 +81,11 @@ export default class Flood {
     this.still = 0.9;
   }
 
+  destroy() {
+    this.scene.tweens.killTweensOf([this.pic, this.below]);
+    this.pic.destroy(); this.below.destroy();
+  }
+
   // the egg is safe
   leave() {
     if (!this.awake) return;

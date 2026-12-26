@@ -484,7 +484,7 @@ export function layout(index) {
   return { ...l, start, nests, feather };
 }
 
-const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(sweet, POWER_CENTER + 0.96 - spot.hi));
+export const onRing = (sweet, spot) => Math.max(POWER_CENTER + 0.12 - spot.lo, Math.min(sweet, POWER_CENTER + 0.96 - spot.hi));
 
 // A missed feather hangs once more (in a boss level, once a round) over the next nest with room for it, a quiet one if there is any.
 // This is that nest as it is then: wide, not slippery, and with the feather's place in `spot`. Or null.

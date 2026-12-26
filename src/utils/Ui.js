@@ -146,6 +146,37 @@ export function icon(scene, name) {
   });
 }
 
+// The medal of an Endless rank (utils/Climb.js): wood, then silver, then gold, with a wing for every three ranks, and a
+// star in the middle that grows a point with each rank.
+export function medal(scene, n) {
+  const k = Math.min(9, n), [light, dark, rim] = k >= 9 ? ['#fff3a8', '#f06ad0', '#7a2a8f'] : k >= 6 ? ['#ffe98a', '#e8a21c', '#8a4f12'] : k >= 3 ? ['#f4f8ff', '#9fb4c8', '#4a5a70'] : ['#e8b98a', '#a8683a', '#5a3014'];
+  return canvas(scene, 'ui_medal_' + k, 192, 192, (c) => {
+    c.lineJoin = 'round';
+    const feathers = 1 + Math.floor(k / 3);
+    [-1, 1].forEach((side) => {
+      c.save(); c.translate(96, 104); c.scale(side, 1);
+      for (let i = 0; i < feathers; i++) {
+        c.save(); c.rotate(-0.5 + i * 0.34);
+        c.beginPath(); c.moveTo(40, -12); c.quadraticCurveTo(74, -30, 92 - i * 7, -8); c.quadraticCurveTo(76, 14, 40, 12); c.closePath();
+        c.fillStyle = '#ffffff'; c.strokeStyle = rim; c.lineWidth = 4; c.fill(); c.stroke();
+        c.restore();
+      }
+      c.restore();
+    });
+    const g = c.createLinearGradient(0, 46, 0, 150);
+    g.addColorStop(0, light); g.addColorStop(1, dark);
+    c.beginPath(); c.arc(96, 98, 56, 0, Math.PI * 2); c.fillStyle = g; c.strokeStyle = rim; c.lineWidth = 6; c.fill(); c.stroke();
+    c.beginPath(); c.arc(96, 98, 44, 0, Math.PI * 2); c.strokeStyle = 'rgba(255,255,255,0.65)'; c.lineWidth = 3; c.stroke();
+    const points = 4 + Math.ceil(k / 2);
+    c.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / points, r = i % 2 ? 15 : 34;
+      c.lineTo(96 + Math.cos(a) * r, 98 + Math.sin(a) * r);
+    }
+    c.closePath(); c.fillStyle = '#fffdf2'; c.strokeStyle = rim; c.lineWidth = 4; c.fill(); c.stroke();
+  });
+}
+
 // A board placed in a container, optionally with leaf sprigs at its sides.
 export function panel(scene, parent, x, y, w, h, kind = 'wood', { sprigs = false, radius = 30 } = {}) {
   const img = scene.add.image(x, y + SHADOW / 2, board(scene, kind, w, h, radius));

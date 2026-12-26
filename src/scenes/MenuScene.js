@@ -1,5 +1,5 @@
 // Home. Shown to returning players (a brand-new player goes straight into level 1) and reached again from
-// the results screen. One big PLAY for the next level, Endless beside it, what is waiting today, and the
+// the results screen. PLAY for the next level and Endless, the same size; what is waiting today, and the
 // collections.
 // Where the chicks brought home sit around the nest, filled from the middle outwards.
 const SEATS = [[170, 440], [600, 452], [104, 396], [662, 398], [196, 366], [584, 372], [52, 452], [40, 340], [682, 320], [122, 316], [614, 304], [190, 296], [60, 284], [546, 300], [682, 250]];
@@ -10,7 +10,7 @@ import { words } from '../utils/InputMode.js';
 import { eggList, chosenEgg, nestList } from '../utils/Eggs.js';
 import { LEVELS } from '../utils/Levels.js';
 import { chicksHome, chickTex, familyOf, foundHome, heroTex, petals } from '../utils/Story.js';
-import { label, panel, icon, scenery, goalRows, tappable, CREAM, GOLD } from '../utils/Ui.js';
+import { label, panel, icon, scenery, goalRows, tappable, medal, CREAM, GOLD } from '../utils/Ui.js';
 import ScreenScene from './ScreenScene.js';
 
 export default class MenuScene extends ScreenScene {
@@ -54,16 +54,15 @@ export default class MenuScene extends ScreenScene {
 
     // the next level; once every level is done, the path to pick one from
     const next = Save.nextLevel(LEVELS.length), allDone = Save.levelDone(LEVELS.length - 1);
-    const play = this.press(brand, 262, 560, 380, 156, {
-      text: 'PLAY', size: 76, sprigs: true, onTap: () => (allDone ? this.go('Levels') : this.run(false, next)),
+    const play = this.press(brand, 204, 560, 300, 160, {
+      text: 'PLAY', size: 68, sprigs: true, onTap: () => (allDone ? this.go('Levels') : this.run(false, next)),
     });
     play.txt.y = -22;
     play.c.add(label(this, 0, 40, allDone ? 'ALL LEVELS' : 'LEVEL ' + (next + 1), 32, '#4a2a0c'));
-    const endless = this.press(brand, 562, 560, 180, 156, { kind: 'leaf', radius: 44, text: 'ENDLESS', size: 34, onTap: () => this.run(false) });
-    if (Save.best > 0) {
-      endless.txt.y = -18;
-      endless.c.add(label(this, 0, 30, 'BEST ' + Save.best, 28, CREAM));
-    }
+    const endless = this.press(brand, 516, 560, 300, 160, { kind: 'leaf', radius: 80, sprigs: true, text: 'ENDLESS', size: 52, onTap: () => this.go('Climb') });
+    endless.txt.y = -22;
+    const line = label(this, 26, 40, Save.best > 0 ? 'BEST ' + Save.best : 'HOW HIGH?', 32, CREAM);
+    endless.c.add([line, this.add.image(line.x - line.width / 2 - 34, 38, medal(this, Save.rank.n)).setDisplaySize(62, 62)]);
 
     // today
     const today = dailyStartWorld(dayNumber());

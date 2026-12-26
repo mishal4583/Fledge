@@ -36,13 +36,10 @@ export default class Nest {
       }
     }
     if (bonus > 1 || tag) {
-      this.tag = scene.add.text(x, y - 60 * scale - 24, tag || '+' + bonus, {
-        fontFamily: '"Baloo 2", sans-serif', fontSize: '32px', fontStyle: '800', color: '#ffe9a8',
-      }).setOrigin(0.5).setDepth(8).setStroke('#57703f', 6);
+      this.tag = this.sign(tag || '+' + bonus);
     }
     // the last nest of a level flies a little flag
-    if (home) this.flag = scene.add.image(x + 70 * scale, y - 18 * scale, 'home_flag').setOrigin(0.5, 1).setDepth(4.9);
-    this.flag?.setScale((142 * scale) / this.flag.height);
+    if (home) this.flyFlag();
     if (honey || frost) this.honey = scene.add.image(x, y + 20, frost ? 'ice_block' : 'honey_drip').setDepth(7.05).setScale(scale);
     if (bubble) { // nothing but a bubble: the nest is only there to be landed in
       this.bubble = new Bubble(scene, this, bubble);
@@ -70,6 +67,18 @@ export default class Nest {
       [this.back, this.front].forEach((o) => o.setAngle(-8));
       this.extras.push(scene.add.image(x, y + 20, 'fake_mark').setDepth(7.1).setScale(scale).setAngle(-8));
     }
+  }
+  // the last nest of a level, or the highest nest ever in an endless run (with words over it)
+  flyFlag(words = '') {
+    const { scene, baseX: x, baseY: y, scaleVal: scale } = this;
+    this.flag = scene.add.image(x + 70 * scale, y - 18 * scale, 'home_flag').setOrigin(0.5, 1).setDepth(4.9);
+    this.flag.setScale((142 * scale) / this.flag.height);
+    if (words && !this.tag) this.tag = this.sign(words);
+  }
+  sign(words) {
+    return this.scene.add.text(this.baseX, this.baseY - 60 * this.scaleVal - 24, words, {
+      fontFamily: '"Baloo 2", sans-serif', fontSize: '32px', fontStyle: '800', color: '#ffe9a8',
+    }).setOrigin(0.5).setDepth(8).setStroke('#57703f', 6);
   }
   // the egg pulls: out of the honey at once, out of the ice at the second try
   pullFree() {
@@ -181,6 +190,7 @@ export default class Nest {
     if (this.storm) this.glower(t);
     this.bubble?.float(nx, t);
     if (this.tag) this.tag.x = nx;
+    if (this.flag) this.flag.x = nx + 70 * this.scaleVal;
     if (this.type === 'flower') {
       this.extras.forEach((p, i) => { p.x = nx + this.petalOff[i][0] * this.scaleVal; });
     } else if (this.type === 'bee') {

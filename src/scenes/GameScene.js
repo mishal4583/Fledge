@@ -14,6 +14,8 @@ import Passenger from '../objects/Passenger.js';
 import Friend from '../objects/Friend.js';
 import Family from '../objects/Family.js';
 import Moments from '../objects/Moments.js';
+import ClimbRun, { NAME_Y } from '../objects/ClimbRun.js';
+import { GIFTS, GIFT_SLOW } from '../utils/Climb.js';
 import { twistOf } from '../utils/Twists.js';
 import { WORLDS, worldIndexAt, dailyStartWorld, worldOfUid, pickTex } from '../utils/Worlds.js';
 import Backdrop from '../objects/Backdrop.js';
@@ -56,7 +58,8 @@ export default class GameScene extends Phaser.Scene {
     this.diff = new DifficultyManager();
     YT.gameReady(); // the first throw is playable right now (idempotent: later runs don't re-send it)
     this.daily = !!this.registry.get('daily');
-    // Journey: a fixed course of nests. Endless and daily runs have no level.
+    // Journey: a fixed course of nests. Endless and daily runs have no level; an endless one has a `climb` (objects/ClimbRun.js).
+    this.climb = null;
     this.levelIndex = this.registry.get('level') ?? null;
     this.level = this.levelIndex === null ? null : layout(this.levelIndex);
     this.banners = []; this.logo = null;
@@ -80,7 +83,7 @@ export default class GameScene extends Phaser.Scene {
     this.dressed = null;            // the world whose own nests are on screen
     this.dark = null;               // the darkness of the last world
     this.swirl = null;              // a sand whirl: the spot drifts to and fro
-    this.flutterOn = this.level !== null && this.levelIndex >= FLUTTER_FROM;
+    this.flutterOn = this.level ? this.levelIndex >= FLUTTER_FROM : !this.daily && (Save.perks.flutter || Save.levelDone(FLUTTER_FROM));
     this.fluttered = false; this.sprung = false;
     this.villain = null; this.flood = null; this.moments = null; this.hits = 0; this.cause = null; this.rides = 0; this.dropping = false;
     // Daily run: every stage's nests come from a generator seeded by today's date + the stage number,
@@ -89,8 +92,8 @@ export default class GameScene extends Phaser.Scene {
     this.seedBase = this.daily ? (this.today * 7919 + 12345) | 0 : 0;
     this.throwIdx = 0;
     this.landed = 0; this.threat = null; this.crumbleT = null; this.noLand = null;
-    // Endless runs set out from the meadow; the daily run starts somewhere else each day.
-    this.startWorld = this.daily ? dailyStartWorld(this.today) : this.level ? this.level.world : 0;
+    // Endless runs set out from the meadow, or the world chosen on their page; the daily run starts somewhere else each day.
+    this.startWorld = this.daily ? dailyStartWorld(this.today) : this.level ? this.level.world : Save.climbStart;
     this.worldIdx = this.startWorld;
     this.world = WORLDS[this.worldIdx];
     this.registry.set('world', this.worldIdx);
@@ -118,6 +121,13 @@ export default class GameScene extends Phaser.Scene {
     this.registry.set('state', 'playing');
     this.registry.set('reviveUsed', false);
     this.registry.set('lives', this.level?.misses ?? 1); // free misses: one a run, two in the long levels
+    this.registry.set('event', ''); this.registry.set('gifts', '');
+    if (!this.level && !this.daily) {
+      this.climb = new ClimbRun(this);
+      if (this.climb.perks.life) this.registry.set('lives', 2);
+      this.diff.set(this.climb.height);
+      this.setTiming();
+    }
     this.inputLockUntil = this.time.now + 350;
 
     // Painted skies (one per world) replace the drawn sky when they exist.
@@ -162,6 +172,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.makeCoach();
     if (this.level) this.startLevel();
+    this.climb?.begin();
     if (this.daily) { // today's twist
       const twist = twistOf(this.today);
       this.banner(330, twist.name, '#ffe08a', 60);
@@ -211,7 +222,8 @@ export default class GameScene extends Phaser.Scene {
   // How fast the ring sweeps, and how wide its gold zone is (and with it, how near the middle a perfect landing is).
   // Kinder in the first levels, after a few falls, and with a mouse or keys, which let go later than a finger does.
   setTiming() {
-    const [slow, wide] = this.level?.easy ?? [1, 1], help = this.ease ? 1.25 : 1, desk = usingDesktop() ? DESKTOP : { slow: 1, wide: 1, ring: 1 };
+    const [slow, wide] = this.level?.easy ?? [1, 1], c = this.climb;
+    const help = this.ease ? 1.25 : c ? (c.gifts.slow ? GIFT_SLOW : 1) * Math.max(0.76, 1 - 0.08 * c.lap) : 1, desk = usingDesktop() ? DESKTOP : { slow: 1, wide: 1, ring: 1 };
     const more = Math.min(2, wide * help * desk.wide);
     this.sweepSec = SWEEP_SEC * slow * help * desk.slow;
     this.perfectPart = PERFECT * more;
@@ -263,9 +275,10 @@ export default class GameScene extends Phaser.Scene {
 
   spawnNext() {
     if (this.level) return this.spawnLevelNext();
+    if (this.climb) return this.climb.next();
     const p = this.diff.params;
-    if (this.daily) twistOf(this.today).change(p);
-    const rnd = this.daily ? mulberry32((this.seedBase + ++this.throwIdx * 0x9e3779b1) | 0) : Math.random;
+    twistOf(this.today).change(p);
+    const rnd = mulberry32((this.seedBase + ++this.throwIdx * 0x9e3779b1) | 0);
     const n = this.landed;
     // the first throw in a new world is an easy one; the stage's new thing comes on the throw after it
     const breather = n > 0 && n % STAGE_NESTS === 0;
@@ -332,9 +345,18 @@ export default class GameScene extends Phaser.Scene {
   spawnLevelNext() {
     const i = this.landed, next = this.hopAt(i);
     const h = next.again && !this.featherGot && this.level.steal === undefined ? next.again : next; // the feather was missed: here it is again (Pinch's is not)
-    const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: (this.levelIndex + i) * 1.7 } : null;
-    const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : 'normal';
-    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey, frost: h.frost, bubble: h.bubble, portal: h.portal, bolt: h.bolt, cover: h.cover,
+    const n = this.placeHop(h, i);
+    if (this.level.feather?.hop === i) { this.hangFeather(this.level.feather); this.moments?.snatch(); }
+    this.moments?.spawned(i);
+    return n;
+  }
+
+  // Builds the nest, or two, of one hop and all that goes with it. The words of a hop: utils/Levels.js and utils/Climb.js.
+  // i: how many nests were landed on before it
+  placeHop(h, i) {
+    const moving = h.move ? { amp: h.move[0], speed: h.move[1], phase: h.move[2] ?? (this.levelIndex + i) * 1.7 } : null;
+    const y = this.current.baseY - h.gap, type = h.ice ? 'frozen' : h.type || 'normal';
+    const n = this.spawnNest(h.x, y, { scale: h.scale, moving, home: h.home, type, plain: h.plain, spring: h.spring, honey: h.honey, frost: h.frost, bubble: h.bubble, portal: h.portal, bolt: h.bolt, cover: h.cover, tag: h.gifts ? GIFTS[h.gifts[0].id].tag : '',
       vent: h.spring && this.world.id === 'volcano', lantern: h.fade && this.world.id === 'night' });
     if (n.storm) n.storm.at = this.clock + h.bolt;
     n.icy = !!h.ice; n.home = h.home;
@@ -345,10 +367,15 @@ export default class GameScene extends Phaser.Scene {
     if (h.crumble) n.setCrumbly();
     if (h.fade) n.setMoon(this.clock, this.moonOn);
     this.choiceNests = null;
-    if (h.choice) { // a second, harder nest: landing in it counts as one more perfect
-      const hard = this.spawnNest(h.choice, y - CHOICE_RISE, { scale: h.scale * CHOICE_SCALE, type, tag: '\u2605' });
-      hard.icy = !!h.ice; hard.star = true;
+    if (h.choice) { // a second, harder nest: landing in it counts as one more perfect, or gives more points (bonus)
+      const hard = this.spawnNest(h.choice, y - CHOICE_RISE, { scale: h.scale * CHOICE_SCALE, type: h.bonus ? 'normal' : type, ...(h.bonus ? { bonus: h.bonus } : { tag: '\u2605' }) });
+      hard.icy = !!h.ice; hard.star = !h.bonus;
       this.choiceNests = [n, hard];
+    }
+    if (h.gifts) { // two gifts, and each nest holds one
+      const other = this.spawnNest(h.gifts[1].x, y, { scale: h.scale, tag: GIFTS[h.gifts[1].id].tag });
+      [n.gift, other.gift] = h.gifts.map((g) => g.id);
+      this.choiceNests = [n, other];
     }
     if (h.fake) this.choiceNests = [n, this.spawnNest(h.fake, y, { scale: h.scale, fake: true })]; // one of the two is a trick
     this.wind = h.wind || 0;
@@ -366,9 +393,7 @@ export default class GameScene extends Phaser.Scene {
       const speed = thrown * (1 + this.hits * 0.12);
       this.threat = new Threat(this, h.net ? NET : h.tongue ? TONGUE : SHOTS[this.villain.who.id], this.current, n, speed, -this.clock * speed * 2.166, this.clock, side);
     }
-    if (this.level.feather?.hop === i) { this.hangFeather(this.level.feather); this.moments?.snatch(); }
-    else if (h.spot) this.hangFeather(h.spot);
-    this.moments?.spawned(i);
+    if (h.spot) this.hangFeather(h.spot);
     return n;
   }
 
@@ -398,8 +423,8 @@ export default class GameScene extends Phaser.Scene {
 
   // Darkness with a hole of light that goes with the egg. Murk makes it; every hit on him lights things up again.
   updateDark(dt) {
-    const l = this.level;
-    if (!l?.dark) return;
+    const l = this.rules;
+    if (!l?.dark) { if (this.dark?.alpha) this.dark.setAlpha(Math.max(0, this.dark.alpha - dt)).setPosition(this.egg.x, this.egg.y - 20); return; }
     if (!this.dark) this.dark = this.add.image(this.egg.x, this.egg.y, 'dark_hole').setDepth(7.45).setScale(11).setAlpha(0);
     const lit = this.state === 'won' || this.landed < (l.darkFrom ?? 0) ? 1 : l.boss ? this.hits / l.boss.hits : 0;
     const want = l.dark * (1 - lit) * (this.villain?.near ? 1.12 : 1), k = 1 - Math.exp(-2.5 * dt);
@@ -437,10 +462,16 @@ export default class GameScene extends Phaser.Scene {
 
   // ---- the egg thief of this world, and rising water ----
 
+  // the level played, or what is going on in an endless run: both name a chase, a flood or a boss in the same words
+  get rules() { return this.level ?? this.climb?.event ?? null; }
+
   makeVillain() {
-    const l = this.level;
+    const l = this.rules;
     if (!l || (!l.chase && !l.boss && !l.flood)) return;
-    const loot = isStolen(l) ? lostTex(this, this.worldIdx, secondHalf(l)) : null, ease = this.ease ? 0.75 : 1;
+    this.villain?.destroy(); this.flood?.destroy(); // an endless run meets one after another
+    this.villain = null; this.flood = null;
+    const stolen = this.level ? isStolen(l) : l.boss && !villainOf(this.worldIdx).small; // (the last one steals only light)
+    const loot = stolen ? lostTex(this, this.worldIdx, this.level ? secondHalf(l) : true) : null, ease = this.ease ? 0.75 : 1;
     if (l.flood) this.flood = new Flood(this, { ...l.flood, ease, key: this.world.id === 'volcano' ? 'lava' : 'flood' });
     if (l.chase || l.boss || l.flood.rider) {
       this.villain = new Villain(this, villainOf(this.worldIdx), { mode: l.boss ? 'boss' : l.chase ? 'climb' : 'ride', ...(l.chase || {}), ease, loot });
@@ -448,14 +479,14 @@ export default class GameScene extends Phaser.Scene {
   }
 
   updateVillain(dt, t) {
-    const v = this.villain, f = this.flood, l = this.level;
-    if ((!v && !f) || this.state === 'won' || this.state === 'over') return;
+    const v = this.villain, f = this.flood, l = this.rules;
+    if (!l || !(l.chase || l.boss || l.flood) || (!v && !f) || this.state === 'won' || this.state === 'over') return;
     const beaten = l.boss && this.hits >= l.boss.hits, start = l.chase?.from ?? l.flood?.from ?? 0;
     if (!beaten && f && !f.awake && this.landed >= l.flood.from) f.wake();
     if (!beaten && v && !v.awake && this.landed >= (l.boss ? 0 : start)) {
       v.wake();
-      const say = () => { if (this.state !== 'won' && this.state !== 'over') this.banner(330, l.boss ? 'BEAT ' + v.who.name + '!' : v.who.after, '#ffb95e', 60); };
-      this.time.delayedCall(l.boss ? 1900 : 0, say); // after the level's name has gone
+      const say = () => { if (this.state !== 'won' && this.state !== 'over') this.banner(this.climb ? NAME_Y : 330, l.boss ? 'BEAT ' + v.who.name + '!' : v.who.after, '#ffb95e', 60); };
+      this.time.delayedCall(l.boss && this.level ? 1900 : 0, say); // after the level's name has gone
       this.audio.danger();
     }
     const sitting = this.state === 'idle' || this.state === 'charging' || this.state === 'riding';
@@ -471,6 +502,7 @@ export default class GameScene extends Phaser.Scene {
   // His net closes on the egg, or the water reaches it: that costs a miss, or the level.
   grabbed(word = 'GRABBED!', cause = 'villain') {
     this.clean = false;
+    this.climb?.fell();
     this.cancelCharge();
     this.popup(this.egg.x, this.egg.y - 104, word, '#ffb95e', 52);
     this.cause = cause;
@@ -494,32 +526,34 @@ export default class GameScene extends Phaser.Scene {
   }
 
   throwAcorn(n, perfect) {
-    const a = n.acorn;
+    const a = n.acorn, l = this.rules, v = this.villain;
     if (!a) return;
     n.acorn = null;
     this.tweens.killTweensOf(a);
-    if (!perfect || !this.villain.awake) {
+    if (!perfect || !v.awake || this.hits >= l.boss.hits) {
       this.tweens.add({ targets: a, y: a.y + 260, angle: 200, alpha: 0, duration: 520, ease: 'Quad.easeIn', onComplete: () => a.destroy() });
       return;
     }
     this.hits++; // counted at once: the next nest depends on it
-    const last = this.hits >= this.level.boss.hits, [x, y] = this.villain.middle;
+    const last = this.hits >= l.boss.hits, [x, y] = v.middle, stolen = this.level ? isStolen(l) : v.loot.length > 0;
+    if (last && !this.level) l.won = true;
     this.tweens.add({
       targets: a, x, y, angle: 720, duration: 300, ease: 'Quad.easeIn',
       onComplete: () => {
         a.destroy();
         this.burst(x, y, true, 0xffd76a);
-        this.popup(x, y - 60, !last ? 'BONK!' : isStolen(this.level) ? 'GOT THE EGG!' : 'LIGHTS ON!', '#ffd76a', 52);
+        this.popup(x, y - 60, !last ? 'BONK!' : stolen ? 'GOT THE EGG!' : 'LIGHTS ON!', '#ffd76a', 52);
         this.audio.lucky();
         this.cameras.main.shake(140, 0.005);
         this.flood?.shove(170);
-        if (!last) { this.villain.knock(1.4); return; }
-        if (isStolen(this.level)) { // won back: it comes flying over
-          this.takeEgg(...this.villain.dropLoot());
+        if (!last) { v.knock(1.4); return; }
+        if (!this.level) this.climb.won(stolen ? v.dropLoot() : null);
+        else if (stolen) { // won back: it comes flying over
+          this.takeEgg(...v.dropLoot());
           this.passenger.hurry = 2;
         }
-        this.villain.fall();
-        this.flood?.leave();
+        v.fall();
+        if (this.level) this.flood?.leave();
       },
     });
   }
@@ -1025,7 +1059,7 @@ export default class GameScene extends Phaser.Scene {
     this.crumbleT = null; this.noLand = null;
     this.flightWind = this.wind + this.gustNow; // the aim allows for the steady wind, not for a gust
     this.current.back.rotation = 0; this.current.front.rotation = 0;
-    if (this.streak >= 3) this.trail.start();
+    if (this.streak >= 3 || this.climb?.perks.trail) this.trail.start();
     this.egg.launch(v.x * k, v.y * k);
     this.throws++;
     this.featherHeld = false;
@@ -1144,8 +1178,8 @@ export default class GameScene extends Phaser.Scene {
       g.beginPath(); g.arc(x, y, radius * z, from, to); g.strokePath();
     };
     arc(60, turn(0), turn(1), 10, 0xffffff, 0.22);
-    const gold = this.sweet, showGold = this.coach || !!this.level;
-    if (showGold) arc(60, turn(gold - this.sweetHalf), turn(gold + this.sweetHalf), 10, 0xffdf8a, 0.5); // it is never a guess
+    const gold = this.sweet;
+    arc(60, turn(gold - this.sweetHalf), turn(gold + this.sweetHalf), 10, 0xffdf8a, 0.5); // it is never a guess
     const sweet = Math.abs(p - gold) < this.sweetHalf;
     arc(60, turn(0), turn(p), 10, sweet ? 0xffdf8a : 0xffffff, 0.9);
     // Outside the ring: where to let go for the floating feather, and the gold zone, which the sweeping ring
@@ -1154,7 +1188,7 @@ export default class GameScene extends Phaser.Scene {
       arc(75, turn(from) - 0.02, turn(to) + 0.02, 14, 0x3a2408, 0.55);
       arc(75, turn(from), turn(to), sweet && colour === 0xffdf8a ? 13 : 8, colour, 1);
     };
-    if (showGold && this.level) mark(gold - this.sweetHalf, gold + this.sweetHalf, 0xffdf8a);
+    mark(gold - this.sweetHalf, gold + this.sweetHalf, 0xffdf8a);
     // the tip of the sweep, easy to follow with the eye
     g.fillStyle(0x3a2408, 0.55).fillCircle(x + Math.cos(turn(p)) * R, y + Math.sin(turn(p)) * R, 11 * z);
     g.fillStyle(sweet ? 0xffdf8a : 0xffffff, 1).fillCircle(x + Math.cos(turn(p)) * R, y + Math.sin(turn(p)) * R, 8 * z);
@@ -1168,7 +1202,7 @@ export default class GameScene extends Phaser.Scene {
     // A short preview: only the launch direction, the rest stays uncertain. The first levels show the whole jump.
     const T = this.computeT(), v = this.aimVelocity(T), k = kOf(truePower(p, gold));
     let px = x, py = y, vx = v.x * k, vy = v.y * k;
-    const st = 0.055, whole = !!this.level?.path, end = this.targetNest.baseY - 10;
+    const st = 0.055, whole = !!(this.level?.path || this.climb?.gifts.path), end = this.targetNest.baseY - 10;
     for (let i = 0; i < (whole ? 40 : 6); i++) {
       vx += (this.wind + this.gustNow) * st; vy += GRAVITY * st;
       px += vx * st; py += vy * st;
@@ -1259,7 +1293,7 @@ export default class GameScene extends Phaser.Scene {
 
     if (perfect) this.streak++; else if (!sprung) this.streak = 0;
     this.heat();
-    if (perfect && Save.combo(this.streak) && this.streak >= RECORD_FROM && !this.recordSaid) {
+    if (perfect && Save.combo(this.streak) && this.streak >= RECORD_FROM && !this.recordSaid && !(this.climb && (this.landed + 1) % STAGE_NESTS === 0)) { // (not over the name of a new world)
       this.recordSaid = true;
       this.banner(250, 'YOUR LONGEST PERFECT STREAK!', '#ffd76a', 38);
     }
@@ -1278,6 +1312,7 @@ export default class GameScene extends Phaser.Scene {
     let newStage = false, home = false;
     if (this.level) { home = this.countLevel(n, perfect, golden); this.glowAfter(n, perfect, sprung); this.reachPerch(n); this.moments?.land(n); }
     else newStage = this.countRun(n, perfect, lucky, golden, comboMult);
+    if (this.climb) { this.climb.land(n, perfect, comboMult); this.glowAfter(n, perfect, sprung); }
     this.registry.set('combo', perfect || sprung ? comboMult : 1);
     this.throwAcorn(n, perfect);
     if (this.level) this.report();
@@ -1323,7 +1358,8 @@ export default class GameScene extends Phaser.Scene {
     n.setDesign(this.nestDesign());
     this.cleanupNests();
     if (home) { this.finishLevel(hatched, n); return; }
-    this.diff.set(this.landed);
+    this.diff.set(this.climb ? this.climb.height : this.landed);
+    this.climb?.step(n, newStage);
     if (newStage) this.enterWorld(); // before the next nest is made, so it belongs to the new world
     if (n.crumbly) this.crumbleT = CRUMBLE_SEC;
     this.shelter(n);
@@ -1343,7 +1379,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // the longer the run of perfects, the hotter the trail behind the egg
-  heat() { this.trail.setParticleTint((HOT.find(([from]) => this.streak >= from) || [0, this.world.trail])[1]); }
+  heat() { this.trail.setParticleTint((HOT.find(([from]) => this.streak >= from) || [0, this.climb?.perks.trail ? 0xffd23f : this.world.trail])[1]); }
 
   // a perfect landing lights the lantern of the next nest: that one stays
   lightNext() {
@@ -1366,9 +1402,18 @@ export default class GameScene extends Phaser.Scene {
     Save.worldLanding(this.worldIdx, ((this.landed - 1) % STAGE_NESTS) + 1);
     const newStage = this.landed % STAGE_NESTS === 0;
     const pts = n.bonus * (golden ? 3 : 1) * (perfect ? comboMult : 1) + (lucky ? 2 : 0) + (newStage ? STAGE_BONUS : 0);
+    const got = pts * (this.climb?.gifts.double ? 2 : 1);
+    this.addScore(got, n);
+    this.goal('stage', Math.floor(this.landed / STAGE_NESTS) + 1, n);
+    this.popup(n.x, n.baseY - 90, '+' + got, golden ? '#ffd76a' : '#ffffff');
+    return newStage;
+  }
+
+  // points, for a nest or for something won on the way
+  addScore(pts, n) {
     this.score += pts;
     this.goal('score', this.score, n);
-    this.goal('stage', Math.floor(this.landed / STAGE_NESTS) + 1, n);
+    this.climb?.tally('score', this.score, n);
     this.registry.set('score', this.score);
     // Every run feeds the all-time best (and so the egg colours); a daily run also tracks today's best.
     const wasLoaded = Save.loaded;
@@ -1379,8 +1424,6 @@ export default class GameScene extends Phaser.Scene {
       // Don't announce a "new best" against a record that hasn't loaded yet (slow cloud load).
       if (wasLoaded) this.registry.set('newBest', true);
     }
-    this.popup(n.x, n.baseY - 90, '+' + pts, golden ? '#ffd76a' : '#ffffff');
-    return newStage;
   }
 
   goal(id, value, nest) {
@@ -1394,9 +1437,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   stageBanner(stage) {
-    this.banner(330, this.world.name, '#ffe08a', 76);
+    if (this.climb) this.climb.arrive(); else this.banner(330, this.world.name, '#ffe08a', 76);
     const news = STAGE_NEWS[stage] || (stage >= 3 ? this.world.threat.hint : '');
-    if (news) this.banner(410, news, '#ffffff', 34);
+    if (news && !this.climb) this.banner(410, news, '#ffffff', 34);
     this.audio.milestone(5);
     this.cameras.main.flash(160, 255, 236, 170);
   }
@@ -1536,6 +1579,7 @@ export default class GameScene extends Phaser.Scene {
 
   gameOver() {
     this.clean = false;
+    this.climb?.fell();
     if (this.level) this.missAt[this.landed] = (this.missAt[this.landed] || 0) + 1;
     // Free extra life: first miss puts you back on your last nest automatically.
     // while learning: what went wrong with the throw (a bump, a slip or a gust is something else,
@@ -1655,6 +1699,7 @@ export default class GameScene extends Phaser.Scene {
     e.setScale((46 * n.scaleVal) / e.height);
     this.burst(e.x, e.y - 10, true, 0xfff3a8);
     this.popup(e.x, e.y - 90, 'AWAKE!', '#fff3a8', 36);
+    this.climb?.woke(n);
     this.audio.golden();
     this.tweens.add({ targets: e, y: e.y - 26, duration: 220, yoyo: true, repeat: 1, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: e, alpha: 0, y: e.y - 160, delay: 1300, duration: 900, ease: 'Sine.easeIn', onComplete: () => e.destroy() });
@@ -1699,10 +1744,12 @@ export default class GameScene extends Phaser.Scene {
     return hit ? null : { points: [...points, { x: n.xAt(this.clock + T), y: n.baseY - 20 }], T };
   }
 
-  // ---- Robin's catch: the second miss at the same nest, once a level, the friend carries the egg back ----
+  // ---- Robin's catch: the second miss at the same nest, once a level, the friend carries the egg back (in an endless run
+  // from the rank that earns it, once, when no free miss is left) ----
   robinCatch() {
     const f = friendOf(0), n = this.current;
-    if (!this.level || this.caught || !f || !Save.hasBird(f.i) || this.cause === 'villain' || (this.missAt[this.landed] || 0) < 2 || !n) return false;
+    if (this.caught || !f || this.cause === 'villain' || !n) return false;
+    if (this.level ? !Save.hasBird(f.i) || (this.missAt[this.landed] || 0) < 2 : !this.climb?.perks.robin) return false;
     this.caught = true;
     this.state = 'caught';
     this.cancelCharge();

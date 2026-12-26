@@ -6,12 +6,13 @@ import { YT } from '../utils/YTSdk.js';
 import { makeButton } from '../utils/Button.js';
 import { eggList, nestList } from '../utils/Eggs.js';
 import { MYSTERY_DAYS } from '../utils/Designs.js';
-import { button, panel, goalRows, label, CREAM, GOLD, INK } from '../utils/Ui.js';
+import { button, panel, goalRows, label, medal, CREAM, GOLD, INK } from '../utils/Ui.js';
 import KeyFocus from '../utils/KeyFocus.js';
 import LevelResults from './LevelResults.js';
 import NestTrail from '../objects/NestTrail.js';
 import { LEVELS } from '../utils/Levels.js';
 import { villainOf } from '../utils/Villains.js';
+import { rankOf } from '../utils/Climb.js';
 import { view, isWide, pauseSpot, hudInset, onLayout, centreCamera, LOWER } from '../utils/Layout.js';
 import { words, onInputMode } from '../utils/InputMode.js';
 
@@ -115,6 +116,11 @@ export default class UIScene extends Phaser.Scene {
       .setOrigin(0.5).setVisible(false).setShadow(0, 2, 'rgba(40,50,25,0.6)', 4);
     this.windP.add([this.windG, this.windTxt]);
 
+    // the gifts of an endless run that are still working
+    this.giftP = this.piece();
+    this.giftTxt = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '25px', fontStyle: '800', color: '#fff3a8' }).setOrigin(0, 0.5).setStroke('#57703f', 6);
+    this.giftP.add(this.giftTxt);
+
     this.buildSides();
     this.buildPause();
     this.buildOver();
@@ -122,7 +128,7 @@ export default class UIScene extends Phaser.Scene {
     this.startTally();
     // the scene is reused after a visit home, with new texts: forget what the old ones showed
     this._s = -1; this._b = -1; this._c = -1; this._w = 0; this._n = -1;
-    this._world = this._bl = this._lv = this._st = this._lvl = undefined;
+    this._world = this._bl = this._lv = this._st = this._lvl = this._ev = this._gf = undefined;
     this.buildKeys();
     onLayout(this, () => this.relayout());
     onInputMode(this, () => this.rewrite());
@@ -134,7 +140,8 @@ export default class UIScene extends Phaser.Scene {
     const body = { fontFamily: FONT, fontSize: '21px', fontStyle: '700', color: '#ffffff', lineSpacing: 10, wordWrap: { width: 282 } };
     this.goalsP = this.piece(300, 220);
     this.sideGoalsTxt = this.add.text(12, 60, '', body);
-    this.goalsP.add([this.add.text(150, 30, 'TODAY\'S GOALS', heading).setOrigin(0.5), this.sideGoalsTxt]);
+    this.sideGoalsLbl = this.add.text(150, 30, '', heading).setOrigin(0.5);
+    this.goalsP.add([this.sideGoalsLbl, this.sideGoalsTxt]);
     this.birdsP = this.piece(300, 140);
     this.sideBirdTxt = this.add.text(150, 32, '', { ...body, wordWrap: null }).setOrigin(0.5);
     this.sideBirdBar = this.add.graphics();
@@ -152,6 +159,7 @@ export default class UIScene extends Phaser.Scene {
     at(this.bestP, wide ? -471 : GAME_W - 234, wide ? 160 : 24, wide ? 1.36 : 1);
     at(this.stageP, wide ? -478 : 250, wide ? 296 : 24, wide ? 1.36 : 1);
     at(this.lifeP, wide ? -438 : 58, wide ? 450 : 148 + low);
+    at(this.giftP, wide ? -372 : 24, wide ? 464 : 206, wide ? 1.2 : 1);
     const p = pauseSpot(this.inLevel);
     at(this.pauseP, p.x, p.y, p.scale);
     at(this.comboP, GAME_W / 2, (wide ? 52 : 154) + low);
@@ -188,13 +196,17 @@ export default class UIScene extends Phaser.Scene {
     if (on) this.fillSides();
   }
 
+  // an endless run (not the daily one, nor a level)
+  get endless() { return !this.inLevel && !this.registry.get('daily'); }
+
   fillSides() {
+    this.sideGoalsLbl.setText(this.endless ? Save.rank.name + (Save.rank.stars ? ' ★' + Save.rank.stars : '') : 'TODAY\'S GOALS');
     this.sideGoalsTxt.setText(this.goalLines());
     this.fillBird(this.sideBirdTxt, this.sideBirdBar, this.sideBirdIcon, [92, 81, 188, 22]);
   }
 
   goalLines() {
-    return Save.goals().map((g) => (g.done ? '✓ ' : '○ ') + g.text + (g.done ? '' : '  ' + g.have + '/' + g.need)).join('\n');
+    return (this.endless ? Save.missions() : Save.goals()).map((g) => (g.done ? '✓ ' : '○ ') + g.text + (g.done ? '' : '  ' + g.have + '/' + g.need)).join('\n');
   }
 
   buildKeys() {
@@ -355,13 +367,16 @@ export default class UIScene extends Phaser.Scene {
     this.showBirdRow();
 
     this.goalBox.removeAll(true);
-    goalRows(this, this.goalBox, GAME_W / 2, 754, 540, Save.goals(), { rowH: 54, size: 29, color: INK })
-      .filter((row) => row.goal.done && !this.goalsSeen.has(row.goal.id))
+    goalRows(this, this.goalBox, GAME_W / 2, 754, 540, daily ? Save.goals() : Save.missions(), { rowH: 54, size: 29, color: INK })
+      .filter((row) => row.goal.done && !this.goalsSeen.has(this.goalId(row.goal)))
       .forEach((row, i) => {
-        this.goalsSeen.add(row.goal.id);
+        this.goalsSeen.add(this.goalId(row.goal));
         this.tweens.add({ targets: row.mark, scale: { from: row.mark.scale * 2.2, to: row.mark.scale }, duration: 320, delay: 350 + i * 180, ease: 'Back.easeOut' });
       });
   }
+
+  // today's goals and the missions of a rank share some names
+  goalId(g) { return g.kind ? g.id : `m${Save.rank.n}_${g.id}`; }
 
   // the bar fills from where it stood when the run began
   showBirdRow() {
@@ -382,6 +397,10 @@ export default class UIScene extends Phaser.Scene {
   // what has been earned since the run began
   earned() {
     const out = [];
+    for (let n = this.rankAtStart + 1; n <= Save.rank.n; n++) { // each new Endless rank, and what it gives from now on
+      const r = rankOf(n);
+      out.push({ title: r.stars ? 'NEW STAR!' : 'NEW RANK!', name: r.name + (r.stars ? '  ★' + r.stars : ''), text: r.reward, tex: medal(this, n), tint: 0xffffff, size: 360 });
+    }
     Save.ownedBirds().filter((i) => !(this.birdsAtStart || Save.ownedBirds()).includes(i))
       .forEach((i) => out.push({ title: BIRDS[i].friend === undefined ? 'NEW BIRD!' : 'NEW FRIEND!', name: BIRDS[i].name, tex: 'bird' + i, tint: 0xffffff, size: 320 }));
     eggList().forEach((e) => {
@@ -428,7 +447,8 @@ export default class UIScene extends Phaser.Scene {
     panel(this, card, GAME_W / 2, 280, 520, 120, 'paper', { sprigs: true });
     card.add(label(this, GAME_W / 2, 280, c.title, 60, INK));
     card.add(label(this, GAME_W / 2, 860, c.name, 56, GOLD, { stroke: '#2f4a24', strokeThickness: 8 }));
-    this.cardBtn = button(this, card, GAME_W / 2, 1020, 420, 116, { text: this.cards.length ? 'NEXT' : 'NICE!', size: 50, onTap: () => this.nextCard() });
+    if (c.text) card.add(label(this, GAME_W / 2, 924, c.text, 34, CREAM, { wordWrap: { width: 620 }, stroke: '#2f4a24', strokeThickness: 6 }));
+    this.cardBtn = button(this, card, GAME_W / 2, 1040, 420, 116, { text: this.cards.length ? 'NEXT' : 'NICE!', size: 50, onTap: () => this.nextCard() });
     this.registry.get('audio')?.golden();
   }
 
@@ -559,13 +579,14 @@ export default class UIScene extends Phaser.Scene {
     this.nestsAtStart = Save.nests;
     this.birdsAtStart = Save.ownedBirds();
     this.rememberOwned();
-    this.goalsSeen = new Set(Save.goals().filter((g) => g.done).map((g) => g.id));
+    this.goalsSeen = new Set([...Save.goals(), ...Save.missions()].filter((g) => g.done).map((g) => this.goalId(g)));
     this.loadedAtStart = Save.loaded;
   }
 
   // the eggs and nests already owned, so a later unlock can be told apart
   rememberOwned() {
     this.mysteryAtStart = Save.mysteryN;
+    this.rankAtStart = Save.rank.n;
     this.eggsAtStart = new Set(eggList().filter((e) => e.open).map((e) => e.name));
     this.nestsOwned = new Set(nestList().filter((e) => e.open).map((e) => e.name));
   }
@@ -627,14 +648,18 @@ export default class UIScene extends Phaser.Scene {
     this.restarting = false;
     const n = r.get('landed') ?? 0;
     const world = r.get('world') ?? 0;
-    if (n !== this._n || world !== this._world) {
-      this._n = n; this._world = world;
-      this.stageTxt.setText(WORLDS[world].name);
+    const ev = r.get('event') || '';
+    if (n !== this._n || world !== this._world || ev !== this._ev) {
+      if (ev !== this._ev && ev && !CALM) this.tweens.add({ targets: this.stageTxt, scale: { from: 1.3, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+      this._n = n; this._world = world; this._ev = ev;
+      this.stageTxt.setText(ev || WORLDS[world].name).setColor(ev ? '#ffd23f' : '#ffe9a8'); // what is going on in an endless run
       this.drawBar(this.stageBar, 20, 54, 180, 16, (n % STAGE_NESTS) / STAGE_NESTS, 0xc8f0a8);
       this.sideJourney.removeAll(true);
       this.sideJourney.add(drawJourney(this, 0));
       this.showSides();
     }
+    const gf = r.get('gifts') || '';
+    if (gf !== this._gf) { this._gf = gf; this.giftTxt.setText(gf); }
     if (this.inLevel && r.get('lv')) this.showLevel(r.get('lv'));
     if (this.trail && r.get('lv') && r.get('state') === 'playing') this.trail.update(r.get('lv'), Math.min(0.05, delta / 1000));
     const s = r.get('score') ?? 0;

@@ -159,6 +159,12 @@ export default class Villain {
     this.scene.tweens.add({ targets: p, y: p.y + 1100, x: p.x + this.side * 40, angle: this.side * 300, duration: 1300, ease: 'Quad.easeIn', onComplete: () => p.setVisible(false) });
   }
 
+  destroy() {
+    const all = [this.pic, this.seat, ...this.loot].filter(Boolean);
+    this.scene.tweens.killTweensOf(all);
+    all.forEach((p) => p.destroy());
+  }
+
   // the egg is home: he gives up and sinks away
   leave() {
     if (!this.awake) return;

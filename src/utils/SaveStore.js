@@ -1,9 +1,10 @@
-import { STORAGE_KEY, SKINS, BIRDS, storageGet, storageSet } from './Constants.js';
+import { STORAGE_KEY, STAGE_NESTS, SKINS, BIRDS, storageGet, storageSet } from './Constants.js';
 import { goalsFor, GOAL_NEST_REWARD } from './Goals.js';
 import { EGG_DESIGNS, NEST_DESIGNS, DESIGN_EGG, MYSTERY_DAYS, met } from './Designs.js';
 import { YT } from './YTSdk.js';
 import { LEVELS, oldStepOf, reunionOf } from './Levels.js';
 import { WORLDS, worldOfUid } from './Worlds.js';
+import { rankOf, perksOf, tipBit } from './Climb.js';
 
 // Single owner of the player's progress and its persistence: best score, today's daily-run best, the
 // daily streak and the chosen egg colour. All of it is one small JSON record.
@@ -83,6 +84,9 @@ export const parseSave = (raw) => {
     // A save from before it starts with the days of its streak, short of a whole egg.
     mystery: Array.isArray(obj.my) ? [clean(obj.my[0]), clean(obj.my[1]) & 127, clean(obj.my[2])]
       : [clean(s.l), (1 << Math.min(MYSTERY_DAYS - 1, clean(s.n))) - 1, 0],
+    // Endless: the rank and its missions so far, the most nests in one run, eggs saved, the uid of the world to start in,
+    // and which special nests have been explained
+    climb: (() => { const c = typeof obj.cl === 'object' && obj.cl !== null ? obj.cl : {}; return { r: clean(c.r), p: cleanMap(c.p), n: clean(c.n), e: clean(c.e), w: clean(c.w), t: clean(c.t) }; })(),
     scenes: Array.isArray(obj.sc) ? obj.sc.slice(0, 8).map((n) => clean(n) & SCENE_MASK) : [], // story scenes seen, 30 a number
   };
 };
@@ -131,6 +135,7 @@ export const Save = {
   oldJourney: [],                 // the version 2 list, kept untouched for older builds (see moveJourney)
   featherBest: 0,                 // the most feathers ever held
   failLevel: 0, fails: 0,         // failed tries in a row at one level id (the game eases off after a few)
+  climb: { r: 0, p: {}, n: 0, e: 0, w: 0, t: 0 }, // what Endless keeps (see parseSave)
   scenes: [],                     // story scenes seen: bit n % 30 of number n / 30 (see Cutscenes.js)
   loaded: false,      // true once the stored value has been read (cloud: loadData succeeded)
   _dirty: false,      // something is ahead of what is stored
@@ -264,6 +269,13 @@ export const Save = {
     if (st.fails && (!this.fails || (st.failLevel === this.failLevel && st.fails > this.fails))) {
       this.failLevel = st.failLevel; this.fails = st.fails;
     }
+    { // Endless: the higher rank with its missions; of the same rank, the further of each
+      const a = this.climb, b = st.climb;
+      if (b.r > a.r) { a.r = b.r; a.p = { ...b.p }; }
+      else if (b.r === a.r) Object.keys(b.p).forEach((k) => { a.p[k] = Math.max(a.p[k] || 0, b.p[k]); });
+      a.n = Math.max(a.n, b.n); a.e += b.e; a.t |= b.t;
+      if (!this._touched || !a.w) a.w = b.w;
+    }
     this.streakBest = Math.max(this.streakBest, st.streakBest, st.streakN); // saves from before it was kept
     this.comboBest = Math.max(this.comboBest, st.comboBest);
     this.nests += st.nests; // anything counted before the load landed is added on top of the stored total
@@ -369,6 +381,44 @@ export const Save = {
     return hatched;
   },
 
+  // ---- Endless: ranks, the highest climb, eggs saved (utils/Climb.js) ----
+  get rank() { return rankOf(this.climb.r); },
+  get perks() { return perksOf(this.climb.r); },
+  missions() { return this.rank.missions.map((m) => ({ ...m, have: Math.min(m.need, this.climb.p[m.id] || 0), done: (this.climb.p[m.id] || 0) >= m.need })); },
+  // Has an endless run come as high as this world? (The levels do not count, or the first nest of a run would be a record.)
+  climbReached(i) { return i === 0 || (this.hasWorld(i) && this.climb.n >= i * STAGE_NESTS); },
+  // the world (its place in WORLDS) an endless run sets out from
+  get climbStart() { const i = worldOfUid(this.climb.w); return i > 0 && this.perks.anywhere && this.climbReached(i) ? i : 0; },
+  setClimbStart(i) {
+    if (!WORLDS[i] || this.climb.w === WORLDS[i].uid) return;
+    this.climb.w = WORLDS[i].uid;
+    this._markExtra();
+  },
+  // Something a mission may ask for. Returns null, or { done: the mission just finished, rank: the rank just won or null, hatched }.
+  climbProgress(id, value) {
+    const c = this.climb, m = this.rank.missions.find((x) => x.id === id), before = c.p[id] || 0;
+    if (!m || before >= m.need) return null;
+    const after = m.sum ? before + value : Math.max(before, value);
+    if (after === before) return null;
+    c.p[id] = Math.min(m.need, after);
+    this._later();
+    if (after < m.need) return null;
+    const out = { done: m, rank: null, hatched: [] };
+    if (this.rank.missions.every((x) => (c.p[x.id] || 0) >= x.need)) {
+      c.r++; c.p = {};
+      out.rank = this.rank;
+      for (let k = 0; k < out.rank.nests; k++) { const i = this.addNest(); if (i >= 0) out.hatched.push(i); }
+    }
+    this._schedule(YT.inEnv ? SAVE_DEBOUNCE_MS : 0);
+    return out;
+  },
+  climbHeight(n) { if (n > this.climb.n) { this.climb.n = n; this._later(); } },
+  climbEggs(k) { this.climb.e += k; this._later(); },
+  climbTold(id) { return (this.climb.t & tipBit(id)) !== 0; },
+  climbTell(id) { this.climb.t |= tipBit(id); this._later(); },
+  // goes out with the next save
+  _later() { this._touched = this._touched || !this.loaded; this._dirty = true; },
+
   setSkin(i) {
     if (i === this.skinIdx) return;
     this.skinIdx = i;
@@ -461,6 +511,7 @@ export const Save = {
       jm: Array.from(this.oldJourney, (m) => m || 0),
       fb: this.featherBest,
       jx: [this.failLevel, this.fails],
+      cl: this.climb,
       sc: Array.from(this.scenes, (m) => m || 0),
     };
   },
